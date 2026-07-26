@@ -1,0 +1,3931 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Guerra Estratégica 3D — Prototipo visual</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+    html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #0f172a;
+        overflow: hidden;
+        font-family: 'Segoe UI', sans-serif;
+    }
+
+    #contenedor-3d {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    #lienzo-wrapper {
+        position: relative;
+        height: 100%;
+        max-height: 100dvh;
+        aspect-ratio: 9 / 16;
+        max-width: 100%;
+    }
+
+    #lienzo3d {
+        width: 100%;
+        height: 100%;
+        display: block;
+        border: 3px solid #334155;
+        border-radius: 4px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.7);
+    }
+
+    /* (Sub-sprint 7.9: #etiqueta-sprint se retiró de la pantalla de juego, ver comentario junto al HUD) */
+
+    /* Overlay HTML proyectado sobre las posiciones 3D (barras de vida) */
+    #capa-overlay {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 6;
+        overflow: hidden;
+    }
+
+    /* ============ SUB-SPRINT 7.6 — FEEDBACK VISUAL (portado del 2D) ============ */
+    /* Textos flotantes de daño/oro/combo anclados a posiciones 3D vía proyectarAPantalla */
+    .texto-flotante {
+        position: absolute;
+        transform: translate(-50%, -100%);
+        font-weight: 700;
+        font-size: 13px;
+        white-space: pre;
+        text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 6px rgba(0,0,0,0.5);
+        will-change: left, top, opacity;
+    }
+    .texto-flotante.combo { font-size: 15px; }
+
+    /* Destello amarillo de pantalla al lanzar el hechizo ⚡ */
+    #flash-hechizo {
+        position: absolute;
+        inset: 0;
+        background: #fde047;
+        opacity: 0;
+        pointer-events: none;
+    }
+    /* Sub-sprint 7.10 (Paso B): marco a tono con el resto del HUD Comandante.
+       El relleno conserva su lógica dinámica de color según % de vida (colorPorPorcentaje). */
+    .barra-vida-3d {
+        position: absolute;
+        width: 78px;
+        height: 18px;
+        background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+        border: 2px solid var(--com-panel-borde);
+        border-radius: 999px;
+        box-shadow: 0 3px 0 var(--com-panel-borde), 0 6px 10px rgba(0,0,0,0.35);
+        transform: translate(-50%, -50%);
+        display: flex;
+        align-items: center;
+        padding: 2px 3px;
+        gap: 3px;
+    }
+    .barra-vida-3d .pista {
+        position: relative;
+        flex: 1;
+        height: 100%;
+        background: #450a0a;
+        border-radius: 999px;
+        overflow: hidden;
+    }
+    .barra-vida-3d .relleno {
+        height: 100%;
+        background: linear-gradient(180deg, #4ade80, #16a34a);
+        border-radius: 999px;
+        transition: width 0.15s ease-out;
+        box-shadow: 0 0 4px rgba(74,222,128,0.6);
+    }
+    .barra-vida-3d .icono {
+        flex-shrink: 0;
+        line-height: 1;
+        display: inline-flex;
+    }
+    .barra-vida-3d .icono svg { display: block; }
+
+    /* ================= SUB-SPRINT 7.8 — REDISEÑO "EDICIÓN COMANDANTE" =================
+       Portado del mockup de Claude Design (Guerra Estrategica Menu.dc.html).
+       Unifica el look en las 5 pantallas del menú: fondo azul petróleo con
+       viñetas de luz, placas de título 3D estilo "botón físico", chips de
+       núcleos, botones "candy" con sombra dura, y tarjetas de lista a tono. */
+
+    :root {
+        --com-fuente-titulo: 'Baloo 2', sans-serif;
+        --com-fuente-texto: 'Nunito', sans-serif;
+        --com-fondo-1: #2a5a7a;
+        --com-fondo-2: #16324a;
+        --com-fondo-3: #0c1f30;
+        --com-teal: #2ec4b6;
+        --com-teal-osc: #1a9c8f;
+        --com-teal-sombra: #063d38;
+        --com-oro: #ffc400;
+        --com-oro-sombra: #a3720a;
+        --com-oro-texto: #5a3c00;
+        --com-panel-1: #123049;
+        --com-panel-2: #0b2033;
+        --com-panel-borde: #051520;
+    }
+
+    @keyframes com-flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    @keyframes com-brillo { 0% { transform: translateX(-120%) rotate(20deg); } 100% { transform: translateX(220%) rotate(20deg); } }
+
+    /* --- Panel base compartido por las 5 pantallas del menú --- */
+    #pantalla-dificultad,
+    #pantalla-mejoras,
+    #pantalla-skins,
+    #pantalla-logros,
+    #pantalla-ayuda,
+    #pantalla-config {
+        position: absolute;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        z-index: 11;
+        box-sizing: border-box;
+        overflow-y: auto;
+        overflow-x: hidden;
+        font-family: var(--com-fuente-texto);
+        background: radial-gradient(120% 90% at 50% 0%, var(--com-fondo-1) 0%, var(--com-fondo-2) 55%, var(--com-fondo-3) 100%);
+        border: none;
+        border-radius: 0;
+    }
+    #pantalla-dificultad { display: flex; z-index: 10; padding: 18px 0 14px; }
+    #pantalla-mejoras, #pantalla-skins, #pantalla-logros, #pantalla-ayuda, #pantalla-config { padding: 18px 14px 14px; }
+
+    /* Decoración compartida: rayado diagonal + dos viñetas de color (portado 1:1 del mockup) */
+    #pantalla-dificultad::before, #pantalla-mejoras::before, #pantalla-skins::before, #pantalla-logros::before, #pantalla-ayuda::before, #pantalla-config::before {
+        content: "";
+        position: absolute; inset: 0;
+        background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.035) 0px, rgba(255,255,255,0.035) 2px, transparent 2px, transparent 26px);
+        pointer-events: none;
+    }
+    #pantalla-dificultad::after, #pantalla-mejoras::after, #pantalla-skins::after, #pantalla-logros::after, #pantalla-ayuda::after, #pantalla-config::after {
+        content: "";
+        position: absolute; width: 260px; height: 260px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(46,196,182,0.2), transparent 70%);
+        bottom: 40px; right: -80px;
+        pointer-events: none;
+    }
+    #pantalla-dificultad > *, #pantalla-mejoras > *, #pantalla-skins > *, #pantalla-logros > *, #pantalla-ayuda > *, #pantalla-config > * {
+        position: relative; /* por encima de los pseudo-elementos decorativos */
+    }
+    /* Viñeta dorada (solo en el menú principal, replica el mockup exacto) */
+    #pantalla-dificultad {
+        background-image:
+            radial-gradient(340px 340px at -10% -15%, rgba(255,196,0,0.18), transparent 70%),
+            radial-gradient(120% 90% at 50% 0%, var(--com-fondo-1) 0%, var(--com-fondo-2) 55%, var(--com-fondo-3) 100%);
+    }
+
+    /* --- Chip de núcleos (esfera + número), esquina superior derecha --- */
+    .chip-nucleos {
+        position: absolute;
+        top: 14px; right: 14px;
+        display: flex; align-items: center; gap: 8px;
+        background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+        border: 3px solid var(--com-panel-borde);
+        border-radius: 999px;
+        padding: 6px 14px 6px 8px;
+        box-shadow: 0 4px 0 var(--com-panel-borde), 0 8px 14px rgba(0,0,0,0.35);
+        z-index: 5;
+        margin: 0;
+    }
+    .chip-nucleos .esfera { font-size: 15px; line-height: 1; }
+    .chip-nucleos .valor {
+        color: #eaf6ff;
+        font-family: var(--com-fuente-texto);
+        font-weight: 800;
+        font-size: 15px;
+        letter-spacing: 0.3px;
+    }
+
+    /* Sub-sprint 7.21: botón de engranaje (config), simétrico al chip de núcleos */
+    #btn-abrir-config {
+        position: absolute;
+        top: 14px; left: 14px;
+        width: 38px; height: 38px;
+        border-radius: 50%;
+        background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+        border: 3px solid var(--com-panel-borde);
+        box-shadow: 0 4px 0 var(--com-panel-borde), 0 8px 14px rgba(0,0,0,0.35);
+        font-size: 16px;
+        cursor: pointer;
+        z-index: 5;
+        transition: transform 0.1s ease;
+    }
+    #btn-abrir-config:active { transform: translateY(3px); }
+
+    /* --- Placa de título estilo "botón físico" (portada del mockup) --- */
+    .titulo-placa-wrap {
+        display: flex; flex-direction: column; align-items: center;
+        margin-top: 4px;
+    }
+    .titulo-placa {
+        position: relative;
+        background: linear-gradient(180deg, var(--com-teal), var(--com-teal-osc));
+        border: 4px solid var(--com-teal-sombra);
+        border-radius: 20px;
+        padding: 12px 26px;
+        box-shadow: 0 8px 0 var(--com-teal-sombra), 0 16px 24px rgba(0,0,0,0.4);
+        transform: rotate(-2deg);
+        overflow: hidden;
+    }
+    .titulo-placa::before {
+        content: "";
+        position: absolute; top: 0; left: 0; width: 40%; height: 100%;
+        background: linear-gradient(100deg, transparent, rgba(255,255,255,0.35), transparent);
+        animation: com-brillo 3.5s ease-in-out infinite;
+    }
+    .titulo-placa h2, .titulo-placa h3 {
+        margin: 0; color: #fffef2;
+        font-family: var(--com-fuente-titulo);
+        font-weight: 800;
+        letter-spacing: 1px;
+        white-space: nowrap;
+        text-shadow: 0 3px 0 var(--com-teal-sombra), 0 6px 10px rgba(0,0,0,0.4);
+    }
+    #pantalla-dificultad .titulo-placa h2 { font-size: clamp(22px, 7.5vw, 30px); }
+    .titulo-placa.titulo-placa--sub { padding: 8px 20px; border-radius: 14px; box-shadow: 0 5px 0 var(--com-teal-sombra), 0 10px 16px rgba(0,0,0,0.35); }
+    .titulo-placa.titulo-placa--sub h3 { font-size: clamp(15px, 5vw, 18px); }
+
+    .badge-comandante {
+        margin-top: 8px;
+        background: var(--com-oro);
+        color: var(--com-oro-texto);
+        font-family: var(--com-fuente-texto);
+        font-weight: 800;
+        font-size: 11px;
+        letter-spacing: 1.3px;
+        padding: 4px 14px;
+        border-radius: 999px;
+        border: 2px solid var(--com-oro-sombra);
+        transform: rotate(-2deg);
+    }
+
+    /* --- Ilustración del comandante --- */
+    #mascota-comandante {
+        margin: 10px 0 6px;
+        animation: com-flotar 4s ease-in-out infinite;
+        filter: drop-shadow(0 10px 14px rgba(0,0,0,0.4));
+    }
+
+    /* (Sub-sprint 7.8: el chip de núcleos reemplaza al antiguo #txt-nucleos-inicio) */
+    #creditos-inicio {
+        margin-top: auto;
+        padding-top: 10px;
+        color: rgba(255,255,255,0.35);
+        font-size: 10px;
+        letter-spacing: 0.3px;
+        text-align: center;
+        font-family: var(--com-fuente-texto);
+    }
+
+    /* --- Botones "candy" de dificultad --- */
+    .btn-dificultad {
+        width: 100%;
+        max-width: 300px;
+        height: 52px;
+        padding: 0;
+        margin: 6px 0;
+        border: none;
+        border-radius: 16px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        font-family: var(--com-fuente-titulo);
+        font-weight: 700;
+        font-size: 18px;
+        color: #fff;
+        letter-spacing: 0.5px;
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-dificultad .punto {
+        width: 11px; height: 11px; border-radius: 50%;
+        box-shadow: 0 0 0 2px rgba(255,255,255,0.5);
+        flex-shrink: 0;
+    }
+    .btn-dificultad:active {
+        transform: translateY(3px);
+    }
+    #btn-facil {
+        background: linear-gradient(180deg,#4ade80,#16a34a);
+        box-shadow: 0 6px 0 #14532d, 0 12px 18px rgba(0,0,0,0.35);
+    }
+    #btn-facil .punto { background: #34d399; }
+    #btn-facil:active { box-shadow: 0 3px 0 #14532d; }
+
+    #btn-normal {
+        background: linear-gradient(180deg,#60a5fa,#2563eb);
+        box-shadow: 0 6px 0 #1e3a8a, 0 12px 18px rgba(0,0,0,0.35);
+    }
+    #btn-normal .punto { background: #60a5fa; }
+    #btn-normal:active { box-shadow: 0 3px 0 #1e3a8a; }
+
+    #btn-dificil {
+        background: linear-gradient(180deg,#f87171,#dc2626);
+        box-shadow: 0 6px 0 #7f1d1d, 0 12px 18px rgba(0,0,0,0.35);
+    }
+    #btn-dificil .punto { background: #f87171; }
+    #btn-dificil:active { box-shadow: 0 3px 0 #7f1d1d; }
+
+    /* --- Fila de herramientas (Mejoras / Skins / Logros / Ayuda) --- */
+    #fila-herramientas {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        max-width: 340px;
+        margin-top: 10px;
+        padding: 0 16px;
+        box-sizing: border-box;
+    }
+    .btn-herramienta {
+        flex: 1;
+        max-width: 90px;
+        height: 66px;
+        border: none;
+        border-radius: 14px;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        color: #fff;
+        font-family: var(--com-fuente-texto);
+        font-weight: 700;
+        font-size: 10.5px;
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-herramienta .icono-herramienta { font-size: 19px; line-height: 1; }
+    .btn-herramienta:active { transform: translateY(3px); }
+
+    #btn-abrir-mejoras { background: linear-gradient(180deg,#9b6bf0,#7c3aed); box-shadow: 0 5px 0 #4c1d95, 0 10px 16px rgba(0,0,0,0.35); }
+    #btn-abrir-mejoras:active { box-shadow: 0 2px 0 #4c1d95; }
+    #btn-abrir-skins { background: linear-gradient(180deg,#f0559b,#d6336c); box-shadow: 0 5px 0 #7a1a45, 0 10px 16px rgba(0,0,0,0.35); }
+    #btn-abrir-skins:active { box-shadow: 0 2px 0 #7a1a45; }
+    #btn-abrir-logros { background: linear-gradient(180deg,#38d1d1,#0e9aa7); box-shadow: 0 5px 0 #0a5c63, 0 10px 16px rgba(0,0,0,0.35); }
+    #btn-abrir-logros:active { box-shadow: 0 2px 0 #0a5c63; }
+    #btn-abrir-ayuda { background: linear-gradient(180deg,#6b7a8d,#4b5563); box-shadow: 0 5px 0 #293241, 0 10px 16px rgba(0,0,0,0.35); }
+    #btn-abrir-ayuda:active { box-shadow: 0 2px 0 #293241; }
+
+        /* PANTALLA DE MEJORAS (Sub-sprint 7.8: paleta Comandante) */
+        #txt-nucleos {
+            display: flex; align-items: center; gap: 6px;
+        }
+        #lista-mejoras {
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .fila-mejora {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+            border: 2px solid var(--com-panel-borde);
+            border-left: 5px solid #7c3aed;
+            border-radius: 12px;
+            padding: 10px 12px;
+            gap: 8px;
+            box-shadow: 0 3px 0 var(--com-panel-borde), 0 6px 10px rgba(0,0,0,0.25);
+        }
+        .mejora-titulo {
+            font-size: 12.5px;
+            font-weight: 800;
+            color: #eaf6ff;
+            font-family: var(--com-fuente-texto);
+        }
+        .mejora-nivel {
+            font-size: 10px;
+            color: #93c5cf;
+            font-weight: 700;
+            margin-left: 4px;
+        }
+        .mejora-desc {
+            font-size: 10.5px;
+            color: #93c5cf;
+            margin-top: 2px;
+        }
+        .btn-comprar-mejora {
+            flex-shrink: 0;
+            background: linear-gradient(180deg,#9b6bf0,#7c3aed);
+            box-shadow: 0 4px 0 #4c1d95, 0 8px 12px rgba(0,0,0,0.3);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            padding: 9px 11px;
+            font-size: 11px;
+            font-weight: 800;
+            font-family: var(--com-fuente-texto);
+            cursor: pointer;
+            min-width: 56px;
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .btn-comprar-mejora:active { transform: translateY(3px); box-shadow: 0 1px 0 #4c1d95; }
+        .btn-comprar-mejora:disabled {
+            background: #2b3b4d;
+            box-shadow: 0 4px 0 #16202c;
+            color: #64748b;
+            cursor: not-allowed;
+        }
+
+        /* PANTALLAS DE SKINS, LOGROS Y AYUDA (Sub-sprint 7.8: paleta Comandante) */
+        #txt-nucleos-skins {
+            display: flex; align-items: center; gap: 6px;
+        }
+        #lista-skins, #lista-logros {
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 4px;
+        }
+        .btn-volver {
+            margin-top: 16px;
+            background: linear-gradient(180deg,#6b7a8d,#4b5563);
+            box-shadow: 0 5px 0 #293241, 0 10px 16px rgba(0,0,0,0.3);
+            color: white;
+            border: none;
+            font-family: var(--com-fuente-texto);
+            padding: 10px 26px;
+            border-radius: 12px;
+            font-size: 12.5px;
+            font-weight: 800;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .btn-volver:active { transform: translateY(3px); box-shadow: 0 2px 0 #293241; }
+        #lista-ayuda {
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .ayuda-seccion {
+            background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+            border: 2px solid var(--com-panel-borde);
+            border-left: 5px solid #6b7a8d;
+            border-radius: 12px;
+            padding: 11px 13px;
+            box-shadow: 0 3px 0 var(--com-panel-borde), 0 6px 10px rgba(0,0,0,0.25);
+        }
+        .ayuda-seccion h3 {
+            margin: 0 0 6px 0;
+            font-size: 13px;
+            color: #eaf6ff;
+            font-family: var(--com-fuente-texto);
+            font-weight: 800;
+        }
+        .ayuda-seccion p, .ayuda-seccion li {
+            font-size: 11px;
+            color: #93c5cf;
+            line-height: 1.6;
+            margin: 0;
+        }
+        .ayuda-seccion ul {
+            margin: 0;
+            padding-left: 16px;
+        }
+        .ayuda-seccion b { color: #ffe27a; }
+
+        /* Sub-sprint 7.21: pantalla de Configuración */
+        .config-seccion {
+            width: 100%;
+            max-width: 360px;
+            background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+            border: 2px solid var(--com-panel-borde);
+            border-radius: 14px;
+            padding: 16px;
+            box-shadow: 0 3px 0 var(--com-panel-borde), 0 6px 10px rgba(0,0,0,0.25);
+        }
+        .config-etiqueta {
+            font-family: var(--com-fuente-texto);
+            font-weight: 800;
+            font-size: 13px;
+            color: #eaf6ff;
+            margin-bottom: 6px;
+        }
+        .config-etiqueta span { color: var(--com-oro); }
+        .config-desc {
+            font-size: 11px;
+            color: #93c5cf;
+            margin-bottom: 14px;
+            line-height: 1.5;
+        }
+        #config-prob-slider {
+            width: 100%;
+            accent-color: var(--com-oro);
+            height: 6px;
+        }
+        .config-marcas {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: #93c5cf;
+            margin-top: 4px;
+        }
+        .config-fila {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+        }
+        .config-fila-ultima { border-bottom: none; }
+        .config-fila-etiqueta {
+            font-family: var(--com-fuente-texto);
+            font-weight: 700;
+            font-size: 13px;
+            color: #eaf6ff;
+        }
+        .config-toggle {
+            font-family: var(--com-fuente-texto);
+            font-weight: 800;
+            font-size: 11px;
+            color: white;
+            border: none;
+            border-radius: 999px;
+            padding: 6px 18px;
+            cursor: pointer;
+            background: linear-gradient(180deg,#6b7a8d,#4b5563);
+            box-shadow: 0 3px 0 #293241;
+            transition: transform 0.1s ease, background 0.15s ease, box-shadow 0.15s ease;
+        }
+        .config-toggle:active { transform: translateY(2px); box-shadow: 0 1px 0 #293241; }
+        .config-toggle-on {
+            background: linear-gradient(180deg,#4ade80,#16a34a);
+            box-shadow: 0 3px 0 #14532d;
+        }
+        .config-toggle-on:active { box-shadow: 0 1px 0 #14532d; }
+
+        .fila-skin-tropa {
+            background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+            border: 2px solid var(--com-panel-borde);
+            border-left: 5px solid #d6336c;
+            border-radius: 12px;
+            padding: 10px 12px;
+            box-shadow: 0 3px 0 var(--com-panel-borde), 0 6px 10px rgba(0,0,0,0.25);
+        }
+        .skin-tropa-titulo {
+            font-size: 12.5px;
+            font-weight: 800;
+            color: #eaf6ff;
+            font-family: var(--com-fuente-texto);
+            margin-bottom: 8px;
+        }
+        .fila-swatches {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .swatch-skin {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.3);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 9px;
+            font-weight: bold;
+            color: #111;
+            box-shadow: 0 2px 0 rgba(0,0,0,0.3);
+        }
+        .swatch-skin.activo {
+            border-color: #ffffff;
+            box-shadow: 0 0 0 2px #ffc400;
+        }
+        .swatch-skin.bloqueado {
+            opacity: 0.5;
+        }
+        .fila-logro.bloqueado {
+            opacity: 0.5;
+            border-left-color: #4b5563;
+        }
+        .fila-logro { border-left-color: #0e9aa7; }
+
+        /* Sub-sprint 7.13: necesario para que la barra de progreso del desafío
+           tenga un ancho real que llenar (antes .mejora-info no se estiraba). */
+        .mejora-info { flex: 1; min-width: 0; }
+
+        /* Sub-sprint 7.13: Desafíos Diarios */
+        .subtitulo-seccion {
+            width: 100%;
+            max-width: 360px;
+            font-family: var(--com-fuente-texto);
+            font-size: 11.5px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: #93c5cf;
+            margin: 4px 0 8px;
+            text-transform: uppercase;
+        }
+        #lista-desafios {
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .fila-desafio { border-left-color: var(--com-oro); }
+        .fila-desafio.completado { opacity: 0.6; border-left-color: #4b5563; }
+        .barra-desafio {
+            margin-top: 6px;
+            width: 100%;
+            height: 6px;
+            background: rgba(0,0,0,0.35);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .relleno-desafio {
+            height: 100%;
+            background: linear-gradient(90deg, var(--com-oro), #fff3b0);
+            border-radius: 999px;
+            transition: width 0.3s ease;
+        }
+        .logro-recompensa {
+            flex-shrink: 0;
+            font-size: 11px;
+            font-weight: 800;
+            color: #ffe27a;
+            font-family: var(--com-fuente-texto);
+            white-space: nowrap;
+        }
+
+        /* TOAST DE NOTIFICACIONES (logros, racha diaria) */
+        /* ============ SUB-SPRINT 7.11 — MODAL Y TOAST "EDICIÓN COMANDANTE" ============
+           Último tramo sin rediseñar: el modal (nivel completado / récord / derrota)
+           y el toast (logros / racha diaria) seguían con la paleta plana original.
+           Se unifican con el resto del HUD/menú: placas de borde grueso + sombra dura. */
+        #toast-logro {
+            position: absolute;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-12px);
+            background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+            border: 3px solid var(--com-oro-sombra);
+            border-radius: 16px;
+            padding: 9px 16px;
+            font-size: 12px;
+            font-family: var(--com-fuente-texto);
+            font-weight: 700;
+            color: #eaf6ff;
+            text-align: center;
+            white-space: pre-line;
+            box-shadow: 0 4px 0 var(--com-oro-sombra), 0 10px 18px rgba(0,0,0,0.5);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s, transform 0.3s;
+            z-index: 15;
+            max-width: 85%;
+        }
+        #toast-logro.mostrar {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        /* MODAL PERSONALIZADO (reemplaza alert()) */
+        #modal-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(5, 12, 20, 0.8);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            box-sizing: border-box;
+            padding: 20px;
+        }
+        #modal-caja {
+            background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+            border: 4px solid var(--com-panel-borde);
+            border-radius: 22px;
+            padding: 22px 20px;
+            max-width: 90%;
+            text-align: center;
+            box-shadow: 0 8px 0 var(--com-panel-borde), 0 20px 34px rgba(0,0,0,0.55);
+        }
+        #modal-titulo {
+            color: var(--com-oro);
+            font-family: var(--com-fuente-titulo);
+            font-size: 19px;
+            font-weight: 800;
+            margin-bottom: 10px;
+            letter-spacing: 0.5px;
+            text-shadow: 0 2px 0 rgba(0,0,0,0.35);
+        }
+        #modal-mensaje {
+            color: #cfe8f0;
+            font-family: var(--com-fuente-texto);
+            font-size: 13.5px;
+            line-height: 1.65;
+            white-space: pre-line;
+            margin-bottom: 18px;
+        }
+        #modal-boton {
+            background: linear-gradient(180deg,#38d1d1,#0e9aa7);
+            color: white;
+            font-family: var(--com-fuente-texto);
+            border: none;
+            border-radius: 14px;
+            padding: 11px 28px;
+            font-size: 13.5px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #0a5c63, 0 10px 16px rgba(0,0,0,0.35);
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        #modal-boton:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #0a5c63;
+        }
+
+        /* ============ SUB-SPRINT 7.15 — "SALVEN AL COMANDANTE" (blast de coincidencias) ============ */
+        #pantalla-puzzle-general {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(5, 12, 20, 0.85);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 22;
+            box-sizing: border-box;
+            padding: 20px;
+            font-family: var(--com-fuente-texto);
+        }
+        #puzzle-caja {
+            background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+            border: 4px solid var(--com-panel-borde);
+            border-radius: 22px;
+            padding: 18px;
+            max-width: 92%;
+            text-align: center;
+            box-shadow: 0 8px 0 var(--com-panel-borde), 0 20px 34px rgba(0,0,0,0.55);
+        }
+        #puzzle-titulo {
+            color: var(--com-oro);
+            font-family: var(--com-fuente-titulo);
+            font-size: 17px;
+            font-weight: 800;
+            margin-bottom: 6px;
+        }
+        #puzzle-mensaje {
+            color: #cfe8f0;
+            font-size: 12px;
+            margin-bottom: 4px;
+            min-height: 32px;
+        }
+        #puzzle-movs-linea {
+            color: var(--com-oro);
+            font-family: var(--com-fuente-texto);
+            font-weight: 800;
+            font-size: 13px;
+            margin-bottom: 10px;
+        }
+        #puzzle-tablero-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #puzzle-tablero {
+            position: relative;
+            width: min(58vw, 260px);
+            height: min(77vw, 346px); /* proporción 6:8 para que las celdas salgan cuadradas */
+            background: #0b1c2a;
+            border: 3px solid var(--com-panel-borde);
+            border-radius: 10px;
+            overflow: hidden;
+            touch-action: none; /* Sub-sprint 7.23: necesario para que el arrastre no dispare scroll/zoom del navegador */
+        }
+        .celda-blast {
+            box-sizing: border-box;
+            border: 1px solid rgba(255,255,255,0.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            cursor: pointer;
+            user-select: none;
+            touch-action: none; /* Sub-sprint 7.23: idem, a nivel de cada celda */
+            -webkit-tap-highlight-color: transparent;
+        }
+        .tropa-blast {
+            border-radius: 8px;
+            transition: transform 0.08s ease;
+        }
+        .tropa-blast:active { transform: scale(0.88); }
+        .tropa-azul   { background: radial-gradient(circle at 35% 30%, #93c5fd, #2563eb 75%); border: 2px solid #1e3a8a; box-shadow: 0 2px 0 rgba(0,0,0,0.3) inset; }
+        .tropa-verde  { background: radial-gradient(circle at 35% 30%, #86efac, #16a34a 75%); border: 2px solid #14532d; box-shadow: 0 2px 0 rgba(0,0,0,0.3) inset; }
+        .tropa-dorado { background: radial-gradient(circle at 35% 30%, #fde68a, #ca8a04 75%); border: 2px solid #854d0e; box-shadow: 0 2px 0 rgba(0,0,0,0.3) inset; }
+        .tropa-rojo   { background: radial-gradient(circle at 35% 30%, #fca5a5, #dc2626 75%); border: 2px solid #7f1d1d; box-shadow: 0 2px 0 rgba(0,0,0,0.3) inset; }
+        .tropa-seleccionada {
+            box-shadow: 0 0 0 3px #fff, 0 0 10px rgba(255,255,255,0.85);
+            transform: scale(0.92);
+            z-index: 3;
+        }
+        .crate-blast {
+            background: linear-gradient(180deg,#8a5a2e,#5c3a1a);
+            border: 1px solid #3a2410;
+        }
+        .crate-blast.crate-dañada { background: linear-gradient(180deg,#a86b35,#6e4620); }
+        .comandante-blast {
+            background: radial-gradient(circle, #fde68a, var(--com-oro) 70%);
+            border: 1px solid var(--com-oro-sombra);
+            font-size: 17px;
+            z-index: 2;
+        }
+        #btn-puzzle-cerrar {
+            margin-top: 14px;
+            background: linear-gradient(180deg,#6b7a8d,#4b5563);
+            box-shadow: 0 4px 0 #293241, 0 8px 12px rgba(0,0,0,0.3);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            padding: 9px 20px;
+            font-size: 11.5px;
+            font-weight: 800;
+            font-family: var(--com-fuente-texto);
+            cursor: pointer;
+        }
+        #btn-puzzle-cerrar:active { transform: translateY(3px); box-shadow: 0 1px 0 #293241; }
+
+        /* (Sub-sprint 7.8: el botón volver de mejoras ahora usa la clase compartida .btn-volver) */
+
+
+    /* ============ SUB-SPRINT 7.9 — HUD DE JUEGO "EDICIÓN COMANDANTE" ============
+       Reemplaza el HUD plano gris por chips/placas/candy-buttons a tono con
+       el menú (Sub-sprint 7.8). La caja central de nivel ahora muestra la
+       dificultad elegida en vez de la etiqueta de versión/desarrollo. */
+    #ui-superior {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        display: none;
+        align-items: flex-start;
+        justify-content: space-between;
+        z-index: 6;
+        pointer-events: none;
+        font-family: var(--com-fuente-texto);
+    }
+    .ui-stat {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+        border: 3px solid var(--com-panel-borde);
+        border-radius: 999px;
+        padding: 6px 14px 6px 10px;
+        font-size: 13px;
+        font-weight: 800;
+        color: #eaf6ff;
+        box-shadow: 0 4px 0 var(--com-panel-borde), 0 8px 12px rgba(0,0,0,0.3);
+    }
+    .ui-stat .icono-stat { font-size: 15px; line-height: 1; }
+    #stat-oro .icono-stat { font-size: 14px; line-height: 1; }
+    #stat-record .icono-stat { filter: drop-shadow(0 1px 0 rgba(0,0,0,0.4)); }
+
+    /* Caja central: NIVEL + dificultad actual (Sub-sprint 7.9, sustituye la etiqueta de dev) */
+    #stat-nivel {
+        flex-direction: column;
+        gap: 0;
+        padding: 6px 18px;
+        border-radius: 16px;
+        text-align: center;
+    }
+    #stat-nivel .linea-nivel {
+        font-family: var(--com-fuente-titulo);
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: 0.4px;
+        color: #7de8ff;
+        white-space: nowrap;
+    }
+    #stat-nivel .linea-dificultad {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        color: #93c5cf;
+        margin-top: 1px;
+    }
+
+    /* Combo: pastilla dorada que solo aparece con combo activo (Sub-sprint 7.5 + 7.9) */
+    #stat-combo {
+        background: linear-gradient(180deg,#fff3b0, var(--com-oro));
+        border-color: var(--com-oro-sombra);
+        color: var(--com-oro-texto);
+        box-shadow: 0 4px 0 var(--com-oro-sombra), 0 8px 12px rgba(0,0,0,0.3);
+    }
+
+    /* --- Fila de tropas y pausa --- */
+    #botonera {
+        position: absolute;
+        bottom: 10px;
+        left: 10px;
+        right: 10px;
+        display: none;
+        align-items: stretch;
+        justify-content: space-between;
+        gap: 7px;
+        z-index: 6;
+    }
+    .btn-tropa {
+        flex: 1;
+        min-width: 0;
+        padding: 8px 4px 7px;
+        border: none;
+        border-radius: 14px;
+        color: white;
+        cursor: pointer;
+        text-align: center;
+        font-family: var(--com-fuente-texto);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .btn-tropa .icono-tropa { font-size: 17px; line-height: 1; }
+    .btn-tropa .nombre-tropa { font-size: 10.5px; font-weight: 800; }
+    .btn-tropa .costo-tropa { font-size: 10px; font-weight: 700; display: flex; align-items: center; gap: 3px; opacity: 0.95; }
+    .btn-tropa .costo-tropa .icono-stat { font-size: 10px; }
+    .btn-tropa:active { transform: translateY(3px); }
+    .btn-tropa:disabled {
+        cursor: not-allowed;
+        background: linear-gradient(180deg,#5b6472,#3d4552) !important;
+        box-shadow: 0 5px 0 #262c35, 0 10px 14px rgba(0,0,0,0.3) !important;
+    }
+    .btn-tropa:disabled .nombre-tropa, .btn-tropa:disabled .costo-tropa { opacity: 0.65; }
+    .btn-tropa.seleccionado {
+        box-shadow: 0 5px 0 var(--sombra-tropa, #000), 0 0 0 3px #ffe27a, 0 10px 14px rgba(0,0,0,0.3);
+        transform: translateY(-2px);
+    }
+    #btn-espadachin { background: linear-gradient(180deg,#5b8ef5,#2f5fd6); box-shadow: 0 5px 0 #1e3a8a, 0 10px 14px rgba(0,0,0,0.3); --sombra-tropa: #1e3a8a; }
+    #btn-arquero    { background: linear-gradient(180deg,#3ed19a,#159c6c); box-shadow: 0 5px 0 #0d6b49, 0 10px 14px rgba(0,0,0,0.3); --sombra-tropa: #0d6b49; }
+    #btn-tanque     { background: linear-gradient(180deg,#f0b23e,#c98416); box-shadow: 0 5px 0 #7a4e0d, 0 10px 14px rgba(0,0,0,0.3); --sombra-tropa: #7a4e0d; }
+
+    /* Botón de hechizo flotante: halo dorado más marcado (Sub-sprint 7.9) */
+    @keyframes com-pulso-hechizo {
+        0%, 100% { box-shadow: 0 4px 0 var(--com-oro-sombra), 0 0 0 3px rgba(5,21,32,0.45), 0 0 0 3px rgba(255,196,0,0.0), 0 6px 10px rgba(0,0,0,0.4); }
+        50%      { box-shadow: 0 4px 0 var(--com-oro-sombra), 0 0 0 3px rgba(5,21,32,0.45), 0 0 0 9px rgba(255,196,0,0.35), 0 6px 14px rgba(0,0,0,0.45); }
+    }
+    @keyframes com-rayo-brillo {
+        0%, 100% { text-shadow: 0 0 4px rgba(255,255,255,0.5), 0 1px 0 rgba(0,0,0,0.3); }
+        50%      { text-shadow: 0 0 10px rgba(255,255,255,0.95), 0 0 4px rgba(255,230,120,0.9), 0 1px 0 rgba(0,0,0,0.3); }
+    }
+    /* Sub-sprint 7.9.4: el propio rayo gira sobre su eje (independiente del botón,
+       que conserva su transform de :active al presionar) */
+    @keyframes com-rayo-girar {
+        from { transform: rotate(0deg); }
+        to   { transform: rotate(360deg); }
+    }
+    #icono-hechizo {
+        display: inline-block;
+        animation: com-rayo-brillo 2s ease-in-out infinite, com-rayo-girar 3.5s linear infinite;
+    }
+    #btn-hechizo.enfriando #icono-hechizo {
+        animation: none; /* quieto mientras se recarga */
+    }
+    /* Sub-sprint 7.9.3: respaldo circular oscuro fijo detrás del botón (no depende del
+       fondo 3D cambiante), pulso animado y rayo con brillo propio para que destaque */
+    #btn-hechizo::before {
+        content: "";
+        position: absolute;
+        inset: -12px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(5,21,32,0.55) 0%, rgba(5,21,32,0.28) 55%, transparent 78%);
+        z-index: -1;
+    }
+    #btn-hechizo {
+        position: absolute;
+        right: 12px;
+        bottom: 82px;
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #fde68a, var(--com-oro) 60%, #b57a05);
+        border: 3px solid var(--com-oro-sombra);
+        color: var(--com-oro-texto);
+        font-size: 22px;
+        font-weight: 800;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        box-shadow:
+            0 4px 0 var(--com-oro-sombra),
+            0 0 0 3px rgba(5, 21, 32, 0.45),
+            0 6px 10px rgba(0,0,0,0.4);
+        cursor: pointer;
+        z-index: 7;
+        transition: opacity 0.2s, filter 0.2s, transform 0.1s;
+        animation: com-pulso-hechizo 2s ease-in-out infinite;
+    }
+    /* (Sub-sprint 7.9.4: el brillo ahora vive en #icono-hechizo junto con el giro;
+       el botón conserva únicamente el pulso del halo, definido arriba) */
+    #btn-hechizo:active { transform: translateY(3px); }
+    #btn-hechizo.enfriando {
+        opacity: 0.5;
+        filter: grayscale(70%);
+        cursor: not-allowed;
+        animation: none; /* Sub-sprint 7.9.3: sin pulso/brillo mientras se recarga */
+    }
+
+    /* Botón de silenciar/activar sonido (círculo a tono con la esfera del chip de núcleos) */
+    #btn-sonido {
+        position: absolute;
+        left: 12px;
+        top: 62px;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        background: linear-gradient(180deg, var(--com-panel-1), var(--com-panel-2));
+        border: 3px solid var(--com-panel-borde);
+        color: #eaf6ff;
+        font-size: 15px;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        z-index: 7;
+        padding: 0;
+        box-shadow: 0 4px 0 var(--com-panel-borde), 0 8px 12px rgba(0,0,0,0.3);
+        transition: transform 0.1s ease;
+    }
+    #btn-sonido:active { transform: translateY(3px); }
+
+    /* Botón de pausa: cuadrado compacto teal, separado de la botonera de tropas */
+    #btn-pausa {
+        flex: 0 0 48px;
+        font-size: 17px;
+        font-weight: 800;
+        background: linear-gradient(180deg,#38d1d1,#0e9aa7);
+        color: white;
+        border: none;
+        border-radius: 14px;
+        cursor: pointer;
+        box-shadow: 0 5px 0 #0a5c63, 0 10px 14px rgba(0,0,0,0.3);
+        transition: transform 0.1s ease;
+        align-self: flex-end;
+    }
+    #btn-pausa:active {
+        transform: translateY(3px);
+        box-shadow: 0 2px 0 #0a5c63;
+    }
+</style>
+</head>
+<body>
+
+<div id="contenedor-3d">
+    <div id="lienzo-wrapper">
+            <div id="pantalla-dificultad">
+                <button id="btn-abrir-config" onclick="abrirConfig()" aria-label="Configuración">⚙️</button>
+                <div class="chip-nucleos">
+                    <span class="esfera">🔷</span>
+                    <span class="valor" id="span-nucleos-inicio">0</span>
+                </div>
+
+                <div class="titulo-placa-wrap">
+                    <div class="titulo-placa">
+                        <h2>GUERRA ESTRATÉGICA</h2>
+                    </div>
+                    <div class="badge-comandante">EDICIÓN COMANDANTE</div>
+                </div>
+
+                <!-- Sub-sprint 7.8: mascota/comandante, ilustración SVG inline (sin dependencias externas) -->
+                <svg id="mascota-comandante" width="150" height="150" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-label="Comandante mascota de Guerra Estratégica">
+                    <defs>
+                        <radialGradient id="grad-placa-mascota" cx="50%" cy="35%" r="70%">
+                            <stop offset="0%" stop-color="#2a5a7a"/>
+                            <stop offset="100%" stop-color="#0c1f30"/>
+                        </radialGradient>
+                    </defs>
+                    <rect x="6" y="6" width="188" height="188" rx="26" fill="url(#grad-placa-mascota)" stroke="#0c6a82" stroke-width="4"/>
+                    <!-- hombros / capa con charreteras doradas -->
+                    <path d="M34,196 C34,150 70,132 100,132 C130,132 166,150 166,196 Z" fill="#123049" stroke="#051520" stroke-width="5"/>
+                    <circle cx="54" cy="168" r="10" fill="#ffc400" stroke="#a3720a" stroke-width="3"/>
+                    <circle cx="146" cy="168" r="10" fill="#ffc400" stroke="#a3720a" stroke-width="3"/>
+                    <!-- cara -->
+                    <circle cx="100" cy="108" r="52" fill="#ffd8a8" stroke="#a3720a" stroke-width="3"/>
+                    <!-- orejas -->
+                    <circle cx="50" cy="112" r="9" fill="#ffd8a8" stroke="#a3720a" stroke-width="3"/>
+                    <circle cx="150" cy="112" r="9" fill="#ffd8a8" stroke="#a3720a" stroke-width="3"/>
+                    <!-- gorra militar -->
+                    <path d="M46,88 C46,52 70,30 100,30 C130,30 154,52 154,88 L146,88 C146,60 126,44 100,44 C74,44 54,60 54,88 Z" fill="#2ec4b6" stroke="#063d38" stroke-width="5"/>
+                    <rect x="42" y="82" width="116" height="16" rx="8" fill="#1a9c8f" stroke="#063d38" stroke-width="4"/>
+                    <!-- estrella insignia -->
+                    <polygon points="100,54 105,66 118,66 108,74 112,87 100,79 88,87 92,74 82,66 95,66" fill="#ffc400" stroke="#a3720a" stroke-width="2.5"/>
+                    <!-- cejas -->
+                    <path d="M75,100 q8,-6 16,-2" stroke="#5a3c00" stroke-width="4" fill="none" stroke-linecap="round"/>
+                    <path d="M109,98 q8,-4 16,2" stroke="#5a3c00" stroke-width="4" fill="none" stroke-linecap="round"/>
+                    <!-- ojos -->
+                    <circle cx="82" cy="112" r="6" fill="#16324a"/>
+                    <circle cx="118" cy="112" r="6" fill="#16324a"/>
+                    <circle cx="84" cy="110" r="2" fill="#fff"/>
+                    <circle cx="120" cy="110" r="2" fill="#fff"/>
+                    <!-- mejillas -->
+                    <circle cx="70" cy="126" r="7" fill="#ff9d76" opacity="0.55"/>
+                    <circle cx="130" cy="126" r="7" fill="#ff9d76" opacity="0.55"/>
+                    <!-- bigote y sonrisa -->
+                    <path d="M74,124 q12,10 26,10 q14,0 26,-10" stroke="#5a3c00" stroke-width="6" fill="none" stroke-linecap="round"/>
+                    <path d="M84,140 q16,14 32,0" stroke="#7a3a12" stroke-width="4" fill="none" stroke-linecap="round"/>
+                </svg>
+
+                <button class="btn-dificultad" id="btn-facil" onclick="iniciarJuego('facil')"><span class="punto"></span>FÁCIL</button>
+                <button class="btn-dificultad" id="btn-normal" onclick="iniciarJuego('normal')"><span class="punto"></span>NORMAL</button>
+                <button class="btn-dificultad" id="btn-dificil" onclick="iniciarJuego('dificil')"><span class="punto"></span>DIFÍCIL</button>
+
+                <div id="fila-herramientas">
+                    <button class="btn-herramienta" id="btn-abrir-mejoras" onclick="abrirMejoras()"><span class="icono-herramienta">🔧</span>Mejoras</button>
+                    <button class="btn-herramienta" id="btn-abrir-skins" onclick="abrirSkins()"><span class="icono-herramienta">🎨</span>Skins</button>
+                    <button class="btn-herramienta" id="btn-abrir-logros" onclick="abrirLogros()"><span class="icono-herramienta">🏅</span>Logros</button>
+                    <button class="btn-herramienta" id="btn-abrir-ayuda" onclick="abrirAyuda()"><span class="icono-herramienta">❓</span>Ayuda</button>
+                </div>
+
+                <div id="creditos-inicio">hecho por Juan Carlos el Shalom</div>
+            </div>
+
+            <div id="pantalla-ayuda">
+                <div class="titulo-placa-wrap">
+                    <div class="titulo-placa titulo-placa--sub"><h3>CÓMO JUGAR</h3></div>
+                </div>
+                <div style="height:12px;"></div>
+                <div id="lista-ayuda">
+                    <div class="ayuda-seccion">
+                        <h3>🎯 Objetivo</h3>
+                        <p>Destruye la base enemiga (arriba) antes de que la tuya (abajo) se quede sin vida. Cada base destruida hace avanzar el nivel; la partida termina cuando tu base cae.</p>
+                    </div>
+                    <div class="ayuda-seccion">
+                        <h3>🕹️ Controles</h3>
+                        <ul>
+                            <li>Elige una tropa abajo y <b>arrastra en el campo</b> para desplegarla en esa columna.</li>
+                            <li>Botón ⚡: lanza un hechizo de área que daña a todos los enemigos visibles (tiene enfriamiento).</li>
+                            <li>Botón ⏸️: pausa y reanuda la partida.</li>
+                            <li>Botón 🔊: activa o silencia el sonido y la vibración.</li>
+                        </ul>
+                    </div>
+                    <div class="ayuda-seccion">
+                        <h3>⚔️ Tropas</h3>
+                        <ul>
+                            <li><b>Espadachín</b> (💰20): cuerpo a cuerpo, equilibrado.</li>
+                            <li><b>Arquero</b> (💰40): ataca a distancia, frágil pero de buen daño.</li>
+                            <li><b>Tanque</b> (💰75): mucha vida, daño bajo, aguanta el frente.</li>
+                        </ul>
+                        <p>Tus tropas avanzan solas hacia la base enemiga y atacan a lo que se cruce en su camino.</p>
+                    </div>
+                    <div class="ayuda-seccion">
+                        <h3>💰 Oro</h3>
+                        <p>Ganas oro poco a poco de forma pasiva, al derrotar enemigos, y como premio al completar cada nivel. Úsalo para desplegar más tropas.</p>
+                    </div>
+                    <div class="ayuda-seccion">
+                        <h3>👑 Jefes</h3>
+                        <p>Cada 5 niveles aparece un jefe: mucha más vida y daño, con ataque en área a tus tropas cercanas. Vale más oro al derrotarlo.</p>
+                    </div>
+                    <div class="ayuda-seccion">
+                        <h3>🔷 Gemas y Progresión</h3>
+                        <p>Al perder ganas <b>gemas</b> según el nivel alcanzado. Úsalos en <b>🔧 MEJORAS</b> para potenciar tu base y tropas de forma permanente, o en <b>🎨 SKINS</b> para cambiar el color de tus tropas (solo estético).</p>
+                    </div>
+                    <div class="ayuda-seccion">
+                        <h3>🏅 Logros y racha diaria</h3>
+                        <p>Cumple objetivos (derrotar jefes, alcanzar niveles) para ganar gemas extra en <b>🏅 LOGROS</b>. Además, entrar varios días seguidos te da una bonificación de gemas automática.</p>
+                    </div>
+                </div>
+                <button class="btn-volver" id="btn-volver-ayuda" onclick="cerrarAyuda()">← VOLVER</button>
+            </div>
+
+            <div id="pantalla-config">
+                <div class="titulo-placa-wrap">
+                    <div class="titulo-placa titulo-placa--sub"><h3>⚙️ CONFIGURACIÓN</h3></div>
+                </div>
+                <div style="height:16px;"></div>
+
+                <div class="config-seccion">
+                    <div class="config-fila">
+                        <span class="config-fila-etiqueta">🔊 Efectos de sonido</span>
+                        <button class="config-toggle config-toggle-on" id="toggle-efectos" onclick="alternarSonido()">SÍ</button>
+                    </div>
+                    <div class="config-fila">
+                        <span class="config-fila-etiqueta">🎵 Música</span>
+                        <button class="config-toggle config-toggle-on" id="toggle-musica" onclick="alternarMusicaUI()">SÍ</button>
+                    </div>
+                    <div class="config-fila config-fila-ultima">
+                        <span class="config-fila-etiqueta">📳 Vibración</span>
+                        <button class="config-toggle config-toggle-on" id="toggle-vibracion" onclick="alternarVibracionUI()">SÍ</button>
+                    </div>
+                </div>
+
+                <div style="height:12px;"></div>
+
+                <div class="config-seccion">
+                    <div class="config-etiqueta">
+                        🎖️ Probabilidad de "Ayuda al General": <span id="config-prob-valor">40%</span>
+                    </div>
+                    <div class="config-desc">Qué tan seguido puede aparecer el mini-juego al iniciar un nivel (nunca en niveles de jefe).</div>
+                    <input type="range" id="config-prob-slider" min="0" max="100" step="10" value="40" oninput="cambiarProbabilidadAyudaGeneral(this.value)">
+                    <div class="config-marcas"><span>0%</span><span>50%</span><span>100%</span></div>
+                </div>
+                <button class="btn-volver" id="btn-volver-config" onclick="cerrarConfig()">← VOLVER</button>
+            </div>
+
+            <div id="pantalla-mejoras">
+                <div class="titulo-placa-wrap">
+                    <div class="titulo-placa titulo-placa--sub"><h3>MEJORAS PERMANENTES</h3></div>
+                </div>
+                <div class="chip-nucleos" style="position:static;margin:12px 0 14px;">
+                    <span class="esfera">🔷</span>
+                    <span class="valor" id="txt-nucleos">Disponibles: <span id="span-nucleos-tienda">0</span></span>
+                </div>
+                <div id="lista-mejoras"></div>
+                <button class="btn-volver" id="btn-volver-mejoras" onclick="cerrarMejoras()">← VOLVER</button>
+            </div>
+
+            <div id="pantalla-skins">
+                <div class="titulo-placa-wrap">
+                    <div class="titulo-placa titulo-placa--sub"><h3>SKINS DE TROPAS</h3></div>
+                </div>
+                <div class="chip-nucleos" style="position:static;margin:12px 0 14px;">
+                    <span class="esfera">🔷</span>
+                    <span class="valor" id="txt-nucleos-skins">Disponibles: <span id="span-nucleos-skins">0</span></span>
+                </div>
+                <div id="lista-skins"></div>
+                <button class="btn-volver" id="btn-volver-skins" onclick="cerrarSkins()">← VOLVER</button>
+            </div>
+
+            <div id="pantalla-logros">
+                <div class="titulo-placa-wrap">
+                    <div class="titulo-placa titulo-placa--sub"><h3>LOGROS</h3></div>
+                </div>
+                <div style="height:12px;"></div>
+                <div class="subtitulo-seccion">📅 Desafíos de Hoy</div>
+                <div id="lista-desafios"></div>
+                <div class="subtitulo-seccion">🏅 Logros Permanentes</div>
+                <div id="lista-logros"></div>
+                <button class="btn-volver" id="btn-volver-logros" onclick="cerrarLogros()">← VOLVER</button>
+            </div>
+
+
+        <div id="toast-logro"></div>
+
+        <div id="modal-overlay">
+            <div id="modal-caja">
+                <div id="modal-titulo"></div>
+                <div id="modal-mensaje"></div>
+                <button id="modal-boton" onclick="cerrarModal()">CONTINUAR</button>
+            </div>
+        </div>
+
+        <!-- Sub-sprint 7.14: "Ayuda al General" (mini-puzzle de bloques deslizantes) -->
+        <div id="pantalla-puzzle-general">
+            <div id="puzzle-caja">
+                <div id="puzzle-titulo">🎖️ ¡Salven al Comandante!</div>
+                <div id="puzzle-mensaje">Toca una tropa y luego una vecina del mismo color para eliminarlas (o arrástrala).</div>
+                <div id="puzzle-movs-linea">Movimientos: <span id="puzzle-movs">18</span></div>
+                <div id="puzzle-tablero-wrap">
+                    <div id="puzzle-tablero"></div>
+                </div>
+                <button id="btn-puzzle-cerrar" onclick="cerrarPuzzleGeneral()">Cerrar sin resolver</button>
+            </div>
+        </div>
+
+        <div id="ui-superior">
+            <div class="ui-stat" id="stat-oro">
+                <span class="icono-stat">💰</span>
+                <span id="span-oro">0</span>
+            </div>
+            <div class="ui-stat" id="stat-nivel">
+                <span class="linea-nivel">NIVEL <span id="span-nivel">1</span></span>
+                <span class="linea-dificultad" id="span-dificultad-hud">NORMAL</span>
+            </div>
+            <div class="ui-stat" id="stat-record"><span class="icono-stat">🏆</span><span id="span-record">0</span></div>
+            <div class="ui-stat" id="stat-combo" style="display:none">🔥 x<span id="span-combo">0</span></div>
+        </div>
+
+        <div id="botonera">
+            <button class="btn-tropa" id="btn-espadachin" onclick="seleccionarTropa('espadachin')">
+                <span class="icono-tropa">⚔️</span><span class="nombre-tropa">Espadachín</span>
+                <span class="costo-tropa"><span class="icono-stat">💰</span><span id="costo-espadachin">20</span></span>
+            </button>
+            <button class="btn-tropa" id="btn-arquero" onclick="seleccionarTropa('arquero')">
+                <span class="icono-tropa">🏹</span><span class="nombre-tropa">Arquero</span>
+                <span class="costo-tropa"><span class="icono-stat">💰</span><span id="costo-arquero">40</span></span>
+            </button>
+            <button class="btn-tropa" id="btn-tanque" onclick="seleccionarTropa('tanque')">
+                <span class="icono-tropa">🛡️</span><span class="nombre-tropa">Tanque</span>
+                <span class="costo-tropa"><span class="icono-stat">💰</span><span id="costo-tanque">75</span></span>
+            </button>
+            <button id="btn-pausa" onclick="alternarPausa()">⏸️</button>
+        </div>
+        <button id="btn-hechizo" onclick="usarHechizo()" aria-label="Usar hechizo"><span id="icono-hechizo">⚡</span></button>
+        <button id="btn-sonido" onclick="alternarSonido()" aria-label="Silenciar sonido">🔊</button>
+
+        <canvas id="lienzo3d"></canvas>
+        <div id="capa-overlay">
+            <div id="flash-hechizo"></div>
+            <div class="barra-vida-3d" id="barra-aliada">
+                <span class="icono">
+                    <svg width="13" height="14" viewBox="0 0 20 22" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M10,1 L18,4 L18,10 C18,15 14.5,19 10,21 C5.5,19 2,15 2,10 L2,4 Z" fill="#2ec4b6" stroke="#063d38" stroke-width="2"/>
+                        <polygon points="10,7 11.3,9.6 14.2,10 12.1,12 12.6,14.9 10,13.5 7.4,14.9 7.9,12 5.8,10 8.7,9.6" fill="#ffc400"/>
+                    </svg>
+                </span>
+                <div class="pista"><div class="relleno" id="relleno-aliada" style="width:100%"></div></div>
+            </div>
+            <div class="barra-vida-3d" id="barra-enemiga">
+                <span class="icono">
+                    <svg width="13" height="14" viewBox="0 0 20 22" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M10,1 L18,4 L18,10 C18,15 14.5,19 10,21 C5.5,19 2,15 2,10 L2,4 Z" fill="#7f1d1d" stroke="#3f0d0d" stroke-width="2"/>
+                        <polygon points="10,7 11.3,9.6 14.2,10 12.1,12 12.6,14.9 10,13.5 7.4,14.9 7.9,12 5.8,10 8.7,9.6" fill="#e2e8f0"/>
+                    </svg>
+                </span>
+                <div class="pista"><div class="relleno" id="relleno-enemiga" style="width:100%"></div></div>
+            </div>
+        </div>
+        <!-- Sub-sprint 7.9: la etiqueta de dev "Sub-sprint 7.7..." se quitó de la pantalla
+             de juego; esa información (versión/estado) ahora vive solo en los comentarios
+             del código. Su lugar en el HUD lo ocupa la dificultad actual (#span-dificultad-hud). -->
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+    // ================= SPRINT 1 / SUB-SPRINT 1.1 =================
+    // Objetivo de este sub-sprint: reemplazar el canvas 2D por un lienzo
+    // WebGL funcional con escena, cámara y loop de render vacío.
+    // Todavía NO hay terreno, unidades, ni lógica de juego.
+
+    // ============================================================
+    // SUB-SPRINT 7.1 — MENÚ COMPLETO (portado del juego 2D)
+    // Pantallas de dificultad, mejoras, skins, logros y ayuda, con su lógica
+    // de datos/localStorage. Todavía NO está conectado a oro/spawn/colisiones
+    // reales (eso es 7.2 en adelante) — por ahora "iniciarJuego" solo hace la
+    // transición de pantalla.
+    // ============================================================
+
+    let nucleos = parseInt(localStorage.getItem("nucleosGuerra")) || 0;
+    let mejoras = JSON.parse(localStorage.getItem("mejorasGuerra") || '{"vida":0,"daño":0,"costo":0,"oro":0}');
+
+        const especMejoras = {
+            vida:  { nombre: "Vida de la Base", desc: "+10% vida máxima por nivel", max: 5, costoBase: 3, icono: "❤️" },
+            "daño": { nombre: "Daño de Tropas", desc: "+8% daño por nivel", max: 5, costoBase: 3, icono: "⚔️" },
+            costo: { nombre: "Economía de Guerra", desc: "-5% costo de tropas por nivel", max: 4, costoBase: 4, icono: "💰" },
+            oro:   { nombre: "Oro Inicial", desc: "+10 oro inicial por nivel", max: 3, costoBase: 3, icono: "💰" }
+        };
+
+        // --- Skins cosméticas de tropas ---
+        const skinsSpec = {
+            espadachin: [
+                { id: "default", nombre: "Azul",    color: "#60a5fa", costo: 0 },
+                { id: "carmesi", nombre: "Carmesí", color: "#f87171", costo: 5 },
+                { id: "dorado",  nombre: "Dorado",  color: "#facc15", costo: 8 }
+            ],
+            arquero: [
+                { id: "default", nombre: "Verde",   color: "#34d399", costo: 0 },
+                { id: "purpura", nombre: "Púrpura", color: "#c084fc", costo: 5 },
+                { id: "plata",   nombre: "Plata",   color: "#e2e8f0", costo: 8 }
+            ],
+            tanque: [
+                { id: "default", nombre: "Ámbar",  color: "#fbbf24", costo: 0 },
+                { id: "acero",   nombre: "Acero",  color: "#94a3b8", costo: 5 },
+                { id: "fucsia",  nombre: "Fucsia", color: "#f472b6", costo: 8 }
+            ]
+        };
+        const nombresTropas = { espadachin: "Espadachín", arquero: "Arquero", tanque: "Tanque" };
+
+        let skinsGuerra = JSON.parse(localStorage.getItem("skinsGuerra") || JSON.stringify({
+            espadachin: { desbloqueados: ["default"], activo: "default" },
+            arquero:    { desbloqueados: ["default"], activo: "default" },
+            tanque:     { desbloqueados: ["default"], activo: "default" }
+        }));
+
+        // --- Logros / misiones ---
+        let statsGuerra = JSON.parse(localStorage.getItem("statsGuerra") || '{"jefesDerrotados":0,"nivelMaxFacil":0,"nivelMaxNormal":0,"nivelMaxDificil":0}');
+        let logrosDesbloqueados = JSON.parse(localStorage.getItem("logrosGuerra") || "{}");
+
+        const logrosSpec = {
+            primeraVictoria: { nombre: "Primera Victoria", desc: "Completa el Nivel 1 en cualquier dificultad", recompensa: 2, icono: "🎖️",
+                condicion: s => s.nivelMaxFacil >= 2 || s.nivelMaxNormal >= 2 || s.nivelMaxDificil >= 2 },
+            cazadorJefes1: { nombre: "Cazador de Jefes I", desc: "Derrota 3 jefes en total", recompensa: 5, icono: "👑",
+                condicion: s => s.jefesDerrotados >= 3 },
+            cazadorJefes2: { nombre: "Cazador de Jefes II", desc: "Derrota 10 jefes en total", recompensa: 10, icono: "👑",
+                condicion: s => s.jefesDerrotados >= 10 },
+            veteranoNormal: { nombre: "Veterano", desc: "Llega al Nivel 10 en dificultad Normal", recompensa: 5, icono: "🔵",
+                condicion: s => s.nivelMaxNormal >= 10 },
+            guerreroDificil: { nombre: "Guerrero", desc: "Llega al Nivel 10 en dificultad Difícil", recompensa: 10, icono: "🔴",
+                condicion: s => s.nivelMaxDificil >= 10 },
+            maestroEstratega: { nombre: "Maestro Estratega", desc: "Llega al Nivel 20 en cualquier dificultad", recompensa: 15, icono: "🌟",
+                condicion: s => s.nivelMaxFacil >= 20 || s.nivelMaxNormal >= 20 || s.nivelMaxDificil >= 20 }
+        };
+
+
+        // ================= SUB-SPRINT 7.13 — DESAFÍOS DIARIOS =================
+        // Fondo de 12 desafíos posibles; cada día (según fecha local) se eligen 3 al azar.
+        // El progreso vive en localStorage bajo "desafiosGuerra" y se resetea al cambiar el día.
+        const especDesafios = {
+            cazador:        { nombre: "Cazador del Día", desc: "Derrota 15 enemigos hoy", objetivo: 15, recompensa: 3, icono: "⚔️" },
+            jefeUno:        { nombre: "Caza-Jefes", desc: "Derrota 1 jefe hoy", objetivo: 1, recompensa: 4, icono: "👑" },
+            jefeDos:        { nombre: "Doble Corona", desc: "Derrota 2 jefes hoy", objetivo: 2, recompensa: 6, icono: "👑" },
+            nivelCinco:     { nombre: "Escalador", desc: "Alcanza el Nivel 5 en una partida", objetivo: 5, recompensa: 3, icono: "🪜" },
+            nivelDiez:      { nombre: "Escalador Pro", desc: "Alcanza el Nivel 10 en una partida", objetivo: 10, recompensa: 5, icono: "🪜" },
+            comboCinco:     { nombre: "Racha Letal", desc: "Consigue un combo x5", objetivo: 5, recompensa: 3, icono: "🔥" },
+            economista:     { nombre: "Economista", desc: "Gana 300 de oro en total hoy", objetivo: 300, recompensa: 3, icono: "💰" },
+            hechicero:      { nombre: "Hechicero", desc: "Usa el hechizo 5 veces hoy", objetivo: 5, recompensa: 2, icono: "⚡" },
+            dificilVictoria:{ nombre: "Curtido en Batalla", desc: "Completa un nivel en dificultad Difícil", objetivo: 1, recompensa: 5, icono: "🔴" },
+            desplegador:    { nombre: "Comandante Activo", desc: "Despliega 20 tropas hoy", objetivo: 20, recompensa: 2, icono: "🛡️" },
+            defensor:       { nombre: "Muralla Firme", desc: "Termina un nivel con tu base sobre 50% de vida", objetivo: 1, recompensa: 4, icono: "❤️" },
+            maratonista:    { nombre: "Maratonista", desc: "Juega 3 partidas hoy", objetivo: 3, recompensa: 2, icono: "🎮" }
+        };
+        let desafiosHoy = { fecha: "", ids: [], progreso: {}, completados: {} };
+
+        function guardarDesafios() {
+            localStorage.setItem("desafiosGuerra", JSON.stringify(desafiosHoy));
+        }
+
+        function inicializarDesafiosDiarios() {
+            let hoy = new Date().toDateString();
+            let guardado = null;
+            try { guardado = JSON.parse(localStorage.getItem("desafiosGuerra")); } catch (e) { guardado = null; }
+            if (guardado && guardado.fecha === hoy) {
+                desafiosHoy = guardado;
+                return;
+            }
+            let copiaPool = Object.keys(especDesafios);
+            let elegidos = [];
+            while (elegidos.length < 3 && copiaPool.length > 0) {
+                let i = Math.floor(Math.random() * copiaPool.length);
+                elegidos.push(copiaPool.splice(i, 1)[0]);
+            }
+            desafiosHoy = { fecha: hoy, ids: elegidos, progreso: {}, completados: {} };
+            guardarDesafios();
+        }
+
+        // esMejor=false: acumula sumando (progreso += valor). esMejor=true: se queda con el máximo visto.
+        function actualizarProgresoDesafio(id, valor, esMejor = false) {
+            if (!desafiosHoy.ids.includes(id) || desafiosHoy.completados[id]) return;
+            desafiosHoy.progreso[id] = esMejor
+                ? Math.max(desafiosHoy.progreso[id] || 0, valor)
+                : (desafiosHoy.progreso[id] || 0) + valor;
+            let spec = especDesafios[id];
+            if (desafiosHoy.progreso[id] >= spec.objetivo) {
+                desafiosHoy.completados[id] = true;
+                nucleos += spec.recompensa;
+                localStorage.setItem("nucleosGuerra", nucleos);
+                actualizarNucleosInicio();
+                mostrarToast(`${spec.icono} Desafío del día: ${spec.nombre}\n+${spec.recompensa}🔷 gemas`);
+            }
+            guardarDesafios();
+            let pantallaLogros = document.getElementById("pantalla-logros");
+            if (pantallaLogros && pantallaLogros.style.display === "flex") renderizarDesafiosDiarios();
+        }
+
+        function renderizarDesafiosDiarios() {
+            let contenedor = document.getElementById("lista-desafios");
+            if (!contenedor) return;
+            contenedor.innerHTML = "";
+            for (let id of desafiosHoy.ids) {
+                let spec = especDesafios[id];
+                let progreso = Math.min(desafiosHoy.progreso[id] || 0, spec.objetivo);
+                let completado = !!desafiosHoy.completados[id];
+                let pct = Math.round((progreso / spec.objetivo) * 100);
+                let div = document.createElement("div");
+                div.className = "fila-mejora fila-desafio" + (completado ? " completado" : "");
+                div.innerHTML = `
+                    <div class="mejora-info">
+                        <div class="mejora-titulo">${spec.icono} ${spec.nombre}</div>
+                        <div class="mejora-desc">${spec.desc}</div>
+                        <div class="barra-desafio"><div class="relleno-desafio" style="width:${pct}%"></div></div>
+                    </div>
+                    <div class="logro-recompensa">${completado ? "✓ LOGRADO" : progreso + "/" + spec.objetivo}</div>
+                `;
+                contenedor.appendChild(div);
+            }
+        }
+
+
+        // ================= SUB-SPRINT 7.19 — "SALVEN AL COMANDANTE" (reconstruido desde cero) =================
+        // Mecánica simple y robusta: tocas un grupo de 2+ tropas del mismo color y
+        // desaparecen al instante (sin intercambio, sin animaciones de ida y vuelta,
+        // sin temporizadores) — un solo toque, una sola acción. El Comandante y las
+        // Cajas de Suministro caen por gravedad como cualquier pieza; las cajas
+        // necesitan 2 golpes ADYACENTES para romperse. Ganas cuando el Comandante llega
+        // a la fila inferior, con un límite de movimientos.
+        //
+        // La estrategia real está en decidir QUÉ grupo tocar y en qué orden: verificado
+        // por simulación que tocar grupos al azar gana ~4%, mientras que apuntar a la
+        // columna del Comandante y sus cajas gana ~30% con un bot simple de un paso.
+        // Sub-sprint 7.21: configurable desde la pantalla de Configuración (antes era fija)
+        let probabilidadAyudaGeneral = parseFloat(localStorage.getItem("probAyudaGeneralGuerra")) || 0.4;
+        const BLAST_COLS = 6;
+        const BLAST_FILAS = 8;
+        const BLAST_MOVS_MAX = 18;
+        const BLAST_COLORES = ["azul", "verde", "dorado", "rojo"];
+        const BLAST_ICONOS = { azul: "⚔️", verde: "🏹", dorado: "🛡️", rojo: "🔥" };
+
+        let blastActivo = null; // { tablero, movimientosRestantes, resuelto }
+        let blastSeleccion = null; // { fila, col } de la primera ficha tocada, esperando la vecina
+
+        function blastEncontrarComandante(tablero) {
+            for (let f = 0; f < BLAST_FILAS; f++)
+                for (let c = 0; c < BLAST_COLS; c++)
+                    if (tablero[f][c] && tablero[f][c].tipo === "comandante") return [f, c];
+            return null;
+        }
+
+        // Sub-sprint 7.18: se vuelve a "mancha conectada de cualquier forma" (2+), a
+        // pedido explícito — el jugador prefiere esto sobre las líneas rectas de 3+,
+        // aunque eso reintroduce que el Comandante pueda bajar de forma menos predecible
+        // si la mancha "dobla" hasta tocar su columna. Se conserva todo lo demás
+        // (intercambio con animación, bloqueo de toques durante la animación, etc.)
+        function blastEncontrarGrupo(tablero, f, c) {
+            let celda = tablero[f][c];
+            if (!celda || celda.tipo !== "tropa") return [];
+            let color = celda.color;
+            let visitado = Array.from({ length: BLAST_FILAS }, () => Array(BLAST_COLS).fill(false));
+            let pila = [[f, c]];
+            visitado[f][c] = true;
+            let grupo = [];
+            while (pila.length) {
+                let [ff, cc] = pila.pop();
+                grupo.push([ff, cc]);
+                for (let [nf, nc] of [[ff - 1, cc], [ff + 1, cc], [ff, cc - 1], [ff, cc + 1]]) {
+                    if (nf < 0 || nf >= BLAST_FILAS || nc < 0 || nc >= BLAST_COLS || visitado[nf][nc]) continue;
+                    let vecino = tablero[nf][nc];
+                    if (vecino && vecino.tipo === "tropa" && vecino.color === color) {
+                        visitado[nf][nc] = true;
+                        pila.push([nf, nc]);
+                    }
+                }
+            }
+            return grupo;
+        }
+
+        function blastHayMovimiento(tablero) {
+            for (let f = 0; f < BLAST_FILAS; f++)
+                for (let c = 0; c < BLAST_COLS; c++)
+                    if (tablero[f][c] && tablero[f][c].tipo === "tropa" && blastEncontrarGrupo(tablero, f, c).length >= 2)
+                        return true;
+            return false;
+        }
+
+        function blastReordenarSiEstancado(tablero) {
+            let intentos = 0;
+            while (!blastHayMovimiento(tablero) && intentos < 30) {
+                let posiciones = [];
+                for (let f = 0; f < BLAST_FILAS; f++)
+                    for (let c = 0; c < BLAST_COLS; c++)
+                        if (tablero[f][c] && tablero[f][c].tipo === "tropa") posiciones.push([f, c]);
+                let colores = posiciones.map(([f, c]) => tablero[f][c].color);
+                for (let i = colores.length - 1; i > 0; i--) {
+                    let j = Math.floor(Math.random() * (i + 1));
+                    [colores[i], colores[j]] = [colores[j], colores[i]];
+                }
+                posiciones.forEach(([f, c], i) => { tablero[f][c].color = colores[i]; });
+                intentos++;
+            }
+        }
+
+        function blastGenerarTablero() {
+            let tablero = Array.from({ length: BLAST_FILAS }, () => Array(BLAST_COLS).fill(null));
+            let colComandante = 2 + Math.floor(Math.random() * 2); // columna 2 o 3 (centro de 6)
+            tablero[1][colComandante] = { tipo: "comandante" };
+
+            // 5 Cajas de Suministro cerca de la columna del Comandante (fuerzan a romperlas
+            // desde el costado para avanzar, en vez de despejarlas directo)
+            let posicionesCrate = new Set();
+            while (posicionesCrate.size < 5) {
+                let f = 2 + Math.floor(Math.random() * (BLAST_FILAS - 3));
+                let c = Math.max(0, Math.min(BLAST_COLS - 1, colComandante + Math.floor(Math.random() * 3) - 1));
+                posicionesCrate.add(f + "," + c);
+            }
+            posicionesCrate.forEach(clave => {
+                let [f, c] = clave.split(",").map(Number);
+                tablero[f][c] = { tipo: "crate", daño: 0 };
+            });
+
+            for (let f = 0; f < BLAST_FILAS; f++)
+                for (let c = 0; c < BLAST_COLS; c++)
+                    if (!tablero[f][c]) tablero[f][c] = { tipo: "tropa", color: BLAST_COLORES[Math.floor(Math.random() * BLAST_COLORES.length)] };
+
+            blastReordenarSiEstancado(tablero);
+            return tablero;
+        }
+
+        function blastAplicarGravedad(tablero) {
+            for (let c = 0; c < BLAST_COLS; c++) {
+                let pila = [];
+                for (let f = BLAST_FILAS - 1; f >= 0; f--) if (tablero[f][c]) pila.push(tablero[f][c]);
+                for (let f = BLAST_FILAS - 1; f >= 0; f--) tablero[f][c] = pila.length ? pila.shift() : null;
+            }
+        }
+
+        function blastRellenar(tablero) {
+            for (let f = 0; f < BLAST_FILAS; f++)
+                for (let c = 0; c < BLAST_COLS; c++)
+                    if (!tablero[f][c]) tablero[f][c] = { tipo: "tropa", color: BLAST_COLORES[Math.floor(Math.random() * BLAST_COLORES.length)] };
+        }
+
+        // Sub-sprint 7.16: se resuelve un grupo de celdas ya determinado (extraído de
+        // blastJugar para reutilizarlo también desde el intercambio). Daña las Cajas
+        // adyacentes igual que antes.
+        function blastResolverGrupo(tablero, grupo) {
+            let cratesGolpeadas = new Set();
+            for (let [gf, gc] of grupo)
+                for (let [nf, nc] of [[gf - 1, gc], [gf + 1, gc], [gf, gc - 1], [gf, gc + 1]]) {
+                    if (nf < 0 || nf >= BLAST_FILAS || nc < 0 || nc >= BLAST_COLS) continue;
+                    if (tablero[nf][nc] && tablero[nf][nc].tipo === "crate") cratesGolpeadas.add(nf + "," + nc);
+                }
+            for (let [gf, gc] of grupo) tablero[gf][gc] = null;
+            cratesGolpeadas.forEach(clave => {
+                let [cf, cc] = clave.split(",").map(Number);
+                let crate = tablero[cf][cc];
+                if (crate) { crate.daño++; if (crate.daño >= 2) tablero[cf][cc] = null; }
+            });
+        }
+
+        function blastComandanteLlego() {
+            let pos = blastEncontrarComandante(blastActivo.tablero);
+            return pos && pos[0] === BLAST_FILAS - 1;
+        }
+
+        function abrirAyudaGeneral() {
+            blastActivo = { tablero: blastGenerarTablero(), movimientosRestantes: BLAST_MOVS_MAX, resuelto: false };
+            blastSeleccion = null;
+            blastAnimando = false;
+            blastGesto = null;
+            modalAbierto = true; // reutiliza el mismo flag de pausa que el modal de nivel
+            document.getElementById("puzzle-mensaje").innerText = "Toca una tropa y luego una vecina del mismo color para eliminarlas (o arrástrala).";
+            document.getElementById("pantalla-puzzle-general").style.display = "flex";
+            renderizarBlast();
+        }
+
+        function renderizarBlast() {
+            if (!blastActivo) return;
+            let tablero = document.getElementById("puzzle-tablero");
+            tablero.innerHTML = "";
+            for (let f = 0; f < BLAST_FILAS; f++) {
+                for (let c = 0; c < BLAST_COLS; c++) {
+                    let celda = blastActivo.tablero[f][c];
+                    let el = document.createElement("div");
+                    el.style.position = "absolute";
+                    el.style.left = (c / BLAST_COLS * 100) + "%";
+                    el.style.top = (f / BLAST_FILAS * 100) + "%";
+                    el.style.width = (100 / BLAST_COLS) + "%";
+                    el.style.height = (100 / BLAST_FILAS) + "%";
+                    if (celda) {
+                        let seleccionada = blastSeleccion && blastSeleccion.fila === f && blastSeleccion.col === c;
+                        if (celda.tipo === "tropa") {
+                            el.className = "celda-blast tropa-blast tropa-" + celda.color + (seleccionada ? " tropa-seleccionada" : "");
+                            el.innerText = BLAST_ICONOS[celda.color];
+                        } else if (celda.tipo === "crate") {
+                            el.className = "celda-blast crate-blast" + (celda.daño > 0 ? " crate-dañada" : "");
+                            el.innerText = "📦";
+                        } else if (celda.tipo === "comandante") {
+                            el.className = "celda-blast comandante-blast";
+                            el.innerText = "🎖️";
+                        }
+                    }
+                    el.setAttribute("data-fila", f);
+                    el.setAttribute("data-col", c);
+                    el.addEventListener("pointerdown", (ev) => blastPointerDown(ev, f, c));
+                    tablero.appendChild(el);
+                }
+            }
+            document.getElementById("puzzle-movs").innerText = blastActivo.movimientosRestantes;
+        }
+
+        // Sub-sprint 7.20: selección de dos toques SIN intercambio. Tocas una tropa,
+        // luego una vecina (cualquier dirección); si son del MISMO color, desaparecen
+        // exactamente esas dos (no toda la mancha conectada que pudiera haber alrededor).
+        // Si son de color distinto, no pasa nada (no consume movimiento).
+        function blastJugarPar(a, b) {
+            let tablero = blastActivo.tablero;
+            blastResolverGrupo(tablero, [[a.fila, a.col], [b.fila, b.col]]);
+            blastAplicarGravedad(tablero);
+            blastRellenar(tablero);
+            blastReordenarSiEstancado(tablero);
+            blastActivo.movimientosRestantes--;
+        }
+
+        let blastAnimando = false; // Sub-sprint 7.21: bloquea toques mientras se anima el rebote
+
+        // Sub-sprint 7.21: cuando las dos fichas NO son del mismo color, se simula
+        // visualmente el intercambio (se deslizan una hacia la otra) y luego vuelven a
+        // su lugar — feedback claro de "sí registré tu toque, pero no combina", en vez
+        // de no pasar nada en absoluto.
+        function blastAnimarRebote(origen, destino) {
+            let tableroDiv = document.getElementById("puzzle-tablero");
+            let elOrigen = tableroDiv.querySelector(`[data-fila="${origen.fila}"][data-col="${origen.col}"]`);
+            let elDestino = tableroDiv.querySelector(`[data-fila="${destino.fila}"][data-col="${destino.col}"]`);
+            if (!elOrigen || !elDestino) return;
+            blastAnimando = true;
+            elOrigen.style.transition = "left 0.15s ease, top 0.15s ease";
+            elDestino.style.transition = "left 0.15s ease, top 0.15s ease";
+            elOrigen.style.left = (destino.col / BLAST_COLS * 100) + "%";
+            elOrigen.style.top = (destino.fila / BLAST_FILAS * 100) + "%";
+            elDestino.style.left = (origen.col / BLAST_COLS * 100) + "%";
+            elDestino.style.top = (origen.fila / BLAST_FILAS * 100) + "%";
+            setTimeout(() => {
+                if (elOrigen) { elOrigen.style.left = (origen.col / BLAST_COLS * 100) + "%"; elOrigen.style.top = (origen.fila / BLAST_FILAS * 100) + "%"; }
+                if (elDestino) { elDestino.style.left = (destino.col / BLAST_COLS * 100) + "%"; elDestino.style.top = (destino.fila / BLAST_FILAS * 100) + "%"; }
+                blastAnimando = false;
+            }, 160);
+        }
+
+        // ================= SUB-SPRINT 7.23 — ARRASTRE (además del toca-toca) =================
+        // Al presionar una ficha y arrastrar el dedo hacia una vecina (sin soltar),
+        // apenas cruza un pequeño umbral se dispara el intento de esa dirección — igual
+        // que en Candy Crush. Si sueltas sin haber arrastrado lo suficiente, se comporta
+        // como el toca-toca de siempre (selecciona, espera el segundo toque).
+        let blastGesto = null; // { fila, col, x, y, disparado }
+
+        function blastPointerDown(ev, f, c) {
+            if (!blastActivo || blastActivo.resuelto || blastActivo.movimientosRestantes <= 0 || blastAnimando) return;
+            ev.preventDefault();
+            blastGesto = { fila: f, col: c, x: ev.clientX, y: ev.clientY, disparado: false };
+            document.addEventListener("pointermove", blastPointerMove);
+            document.addEventListener("pointerup", blastPointerUp);
+        }
+
+        function blastPointerMove(ev) {
+            if (!blastGesto || blastGesto.disparado) return;
+            let dx = ev.clientX - blastGesto.x;
+            let dy = ev.clientY - blastGesto.y;
+            let tableroDiv = document.getElementById("puzzle-tablero");
+            let rect = tableroDiv.getBoundingClientRect();
+            let umbral = (rect.width / BLAST_COLS) * 0.35; // ~35% del ancho de una celda
+            if (Math.abs(dx) < umbral && Math.abs(dy) < umbral) return; // todavía no se movió lo suficiente
+
+            let df = 0, dc = 0;
+            if (Math.abs(dx) > Math.abs(dy)) dc = dx > 0 ? 1 : -1;
+            else df = dy > 0 ? 1 : -1;
+
+            let origen = { fila: blastGesto.fila, col: blastGesto.col };
+            let destino = { fila: origen.fila + df, col: origen.col + dc };
+            if (destino.fila < 0 || destino.fila >= BLAST_FILAS || destino.col < 0 || destino.col >= BLAST_COLS) return;
+
+            blastGesto.disparado = true; // ya no se procesa como toque al soltar
+            blastSeleccion = null; // cancela cualquier selección de toca-toca pendiente
+            blastIntentarParDesdeArrastre(origen, destino);
+        }
+
+        function blastPointerUp() {
+            document.removeEventListener("pointermove", blastPointerMove);
+            document.removeEventListener("pointerup", blastPointerUp);
+            if (!blastGesto) return;
+            let fueArrastre = blastGesto.disparado;
+            let origen = { fila: blastGesto.fila, col: blastGesto.col };
+            blastGesto = null;
+            if (!fueArrastre) blastManejarTap(origen.fila, origen.col); // comportamiento normal de toca-toca
+        }
+
+        function blastIntentarParDesdeArrastre(origen, destino) {
+            let celdaOrigen = blastActivo.tablero[origen.fila][origen.col];
+            let celdaDestino = blastActivo.tablero[destino.fila][destino.col];
+            renderizarBlast(); // limpia cualquier resaltado de selección antes de animar
+            if (!celdaOrigen || celdaOrigen.tipo !== "tropa" || !celdaDestino || celdaDestino.tipo !== "tropa") return;
+            if (celdaOrigen.color === celdaDestino.color) {
+                blastJugarPar(origen, destino);
+                renderizarBlast();
+                blastVerificarFinDePartida();
+            } else {
+                blastAnimarRebote(origen, destino);
+            }
+        }
+
+        function blastManejarTap(f, c) {
+            if (!blastActivo || blastActivo.resuelto || blastActivo.movimientosRestantes <= 0 || blastAnimando) return;
+            let celda = blastActivo.tablero[f][c];
+
+            if (!blastSeleccion) {
+                if (celda && celda.tipo === "tropa") { blastSeleccion = { fila: f, col: c }; renderizarBlast(); }
+                return;
+            }
+            if (blastSeleccion.fila === f && blastSeleccion.col === c) { // tocar la misma: deseleccionar
+                blastSeleccion = null;
+                renderizarBlast();
+                return;
+            }
+            let esVecina = (Math.abs(blastSeleccion.fila - f) + Math.abs(blastSeleccion.col - c)) === 1;
+            if (!esVecina || !celda || celda.tipo !== "tropa") {
+                // no es vecina válida: si tocaste otra tropa, se vuelve la nueva selección
+                blastSeleccion = (celda && celda.tipo === "tropa") ? { fila: f, col: c } : null;
+                renderizarBlast();
+                return;
+            }
+
+            let origen = blastSeleccion;
+            let celdaOrigen = blastActivo.tablero[origen.fila][origen.col];
+            let destino = { fila: f, col: c };
+            blastSeleccion = null;
+            if (celdaOrigen.color === celda.color) {
+                blastJugarPar(origen, destino);
+                renderizarBlast();
+                blastVerificarFinDePartida();
+            } else {
+                renderizarBlast(); // limpia el resaltado de selección antes de animar
+                blastAnimarRebote(origen, destino); // Sub-sprint 7.21: simulación visual, sin cambiar datos
+            }
+        }
+
+        function blastVerificarFinDePartida() {
+            if (blastComandanteLlego()) {
+                blastActivo.resuelto = true;
+                let oroBono = 80 + Math.floor(Math.random() * 71); // 80-150 de oro
+                oro += oroBono;
+                actualizarHudOro();
+                document.getElementById("puzzle-mensaje").innerText = `🎉 ¡Comandante a salvo! +${oroBono}💰`;
+                setTimeout(() => cerrarPuzzleGeneral(), 1200);
+            } else if (blastActivo.movimientosRestantes <= 0) {
+                document.getElementById("puzzle-mensaje").innerText = "😔 Sin movimientos. El Comandante deberá esperar refuerzos.";
+                setTimeout(() => cerrarPuzzleGeneral(), 1400);
+            }
+        }
+
+        function cerrarPuzzleGeneral() {
+            document.getElementById("pantalla-puzzle-general").style.display = "none";
+            modalAbierto = false;
+            blastActivo = null;
+            blastSeleccion = null;
+            blastAnimando = false;
+            document.removeEventListener("pointermove", blastPointerMove);
+            document.removeEventListener("pointerup", blastPointerUp);
+            blastGesto = null;
+        }
+
+
+        // ================= MEJORAS PERMANENTES =================
+
+        function actualizarNucleosInicio() {
+            document.getElementById('span-nucleos-inicio').innerText = nucleos;
+        }
+
+        function renderizarMejoras() {
+            document.getElementById("span-nucleos-tienda").innerText = nucleos;
+            let contenedor = document.getElementById("lista-mejoras");
+            contenedor.innerHTML = "";
+            for (let clave in especMejoras) {
+                let spec = especMejoras[clave];
+                let nivelActualM = mejoras[clave] || 0;
+                let maxeado = nivelActualM >= spec.max;
+                let costoSiguiente = spec.costoBase * (nivelActualM + 1);
+                let div = document.createElement("div");
+                div.className = "fila-mejora";
+                div.innerHTML = `
+                    <div class="mejora-info">
+                        <div class="mejora-titulo">${spec.icono} ${spec.nombre}<span class="mejora-nivel">Nv. ${nivelActualM}/${spec.max}</span></div>
+                        <div class="mejora-desc">${spec.desc}</div>
+                    </div>
+                    <button class="btn-comprar-mejora" ${(maxeado || nucleos < costoSiguiente) ? 'disabled' : ''} onclick="comprarMejora('${clave}')">
+                        ${maxeado ? 'MÁX' : '🔷' + costoSiguiente}
+                    </button>
+                `;
+                contenedor.appendChild(div);
+            }
+        }
+
+        function comprarMejora(clave) {
+            let spec = especMejoras[clave];
+            let nivelActualM = mejoras[clave] || 0;
+            if (nivelActualM >= spec.max) return;
+            let costo = spec.costoBase * (nivelActualM + 1);
+            if (nucleos < costo) return;
+            nucleos -= costo;
+            mejoras[clave] = nivelActualM + 1;
+            localStorage.setItem("nucleosGuerra", nucleos);
+            localStorage.setItem("mejorasGuerra", JSON.stringify(mejoras));
+            renderizarMejoras();
+            actualizarNucleosInicio();
+        }
+
+        function abrirMejoras() {
+            document.getElementById("pantalla-dificultad").style.display = "none";
+            document.getElementById("pantalla-mejoras").style.display = "flex";
+            renderizarMejoras();
+        }
+
+        function cerrarMejoras() {
+            document.getElementById("pantalla-mejoras").style.display = "none";
+            document.getElementById("pantalla-dificultad").style.display = "flex";
+        }
+
+        // ================= SKINS COSMÉTICAS =================
+
+        function guardarSkins() {
+            localStorage.setItem("skinsGuerra", JSON.stringify(skinsGuerra));
+        }
+
+        function obtenerColorTropa(tipo) {
+            let activo = skinsGuerra[tipo].activo;
+            let spec = skinsSpec[tipo].find(s => s.id === activo);
+            return spec ? spec.color : tiposTropas[tipo].color;
+        }
+
+        function renderizarSkins() {
+            document.getElementById("span-nucleos-skins").innerText = nucleos;
+            let contenedor = document.getElementById("lista-skins");
+            contenedor.innerHTML = "";
+            for (let tipo in skinsSpec) {
+                let estado = skinsGuerra[tipo];
+                let div = document.createElement("div");
+                div.className = "fila-skin-tropa";
+                let swatches = skinsSpec[tipo].map(s => {
+                    let desbloqueado = estado.desbloqueados.includes(s.id);
+                    let activo = estado.activo === s.id;
+                    let clases = "swatch-skin" + (activo ? " activo" : "") + (!desbloqueado ? " bloqueado" : "");
+                    let contenido = activo ? "✓" : (desbloqueado ? "" : "🔷" + s.costo);
+                    return `<div class="${clases}" style="background:${s.color}" title="${s.nombre}" onclick="elegirSkin('${tipo}','${s.id}')">${contenido}</div>`;
+                }).join("");
+                div.innerHTML = `
+                    <div class="skin-tropa-titulo">${nombresTropas[tipo]}</div>
+                    <div class="fila-swatches">${swatches}</div>
+                `;
+                contenedor.appendChild(div);
+            }
+        }
+
+        function elegirSkin(tipo, id) {
+            let estado = skinsGuerra[tipo];
+            if (estado.desbloqueados.includes(id)) {
+                estado.activo = id;
+            } else {
+                let spec = skinsSpec[tipo].find(s => s.id === id);
+                if (nucleos < spec.costo) return;
+                nucleos -= spec.costo;
+                localStorage.setItem("nucleosGuerra", nucleos);
+                estado.desbloqueados.push(id);
+                estado.activo = id;
+                actualizarNucleosInicio();
+            }
+            guardarSkins();
+            renderizarSkins();
+        }
+
+        function abrirSkins() {
+            document.getElementById("pantalla-dificultad").style.display = "none";
+            document.getElementById("pantalla-skins").style.display = "flex";
+            renderizarSkins();
+        }
+
+        function cerrarSkins() {
+            document.getElementById("pantalla-skins").style.display = "none";
+            document.getElementById("pantalla-dificultad").style.display = "flex";
+        }
+
+        // ================= LOGROS =================
+
+        function guardarStats() {
+            localStorage.setItem("statsGuerra", JSON.stringify(statsGuerra));
+        }
+        function guardarLogros() {
+            localStorage.setItem("logrosGuerra", JSON.stringify(logrosDesbloqueados));
+        }
+
+        function verificarLogros() {
+            for (let id in logrosSpec) {
+                if (!logrosDesbloqueados[id] && logrosSpec[id].condicion(statsGuerra)) {
+                    desbloquearLogro(id);
+                }
+            }
+        }
+
+        function desbloquearLogro(id) {
+            let spec = logrosSpec[id];
+            logrosDesbloqueados[id] = true;
+            guardarLogros();
+            nucleos += spec.recompensa;
+            localStorage.setItem("nucleosGuerra", nucleos);
+            actualizarNucleosInicio();
+            mostrarToast(`${spec.icono} Logro: ${spec.nombre}\n+${spec.recompensa}🔷`);
+        }
+
+        function renderizarLogros() {
+            let contenedor = document.getElementById("lista-logros");
+            contenedor.innerHTML = "";
+            for (let id in logrosSpec) {
+                let spec = logrosSpec[id];
+                let logrado = !!logrosDesbloqueados[id];
+                let div = document.createElement("div");
+                div.className = "fila-mejora fila-logro" + (logrado ? "" : " bloqueado");
+                div.innerHTML = `
+                    <div class="mejora-info">
+                        <div class="mejora-titulo">${spec.icono} ${spec.nombre}</div>
+                        <div class="mejora-desc">${spec.desc}</div>
+                    </div>
+                    <div class="logro-recompensa">${logrado ? "✓ LOGRADO" : "🔷" + spec.recompensa}</div>
+                `;
+                contenedor.appendChild(div);
+            }
+        }
+
+        function abrirLogros() {
+            document.getElementById("pantalla-dificultad").style.display = "none";
+            document.getElementById("pantalla-logros").style.display = "flex";
+            renderizarDesafiosDiarios(); // Sub-sprint 7.13
+            renderizarLogros();
+        }
+
+        function cerrarLogros() {
+            document.getElementById("pantalla-logros").style.display = "none";
+            document.getElementById("pantalla-dificultad").style.display = "flex";
+        }
+
+        // ================= AYUDA =================
+
+        function abrirAyuda() {
+            document.getElementById("pantalla-dificultad").style.display = "none";
+            document.getElementById("pantalla-ayuda").style.display = "flex";
+        }
+
+        function cerrarAyuda() {
+            document.getElementById("pantalla-ayuda").style.display = "none";
+            document.getElementById("pantalla-dificultad").style.display = "flex";
+        }
+
+        // Sub-sprint 7.21: pantalla de Configuración
+        function abrirConfig() {
+            document.getElementById("pantalla-dificultad").style.display = "none";
+            document.getElementById("pantalla-config").style.display = "flex";
+            let porcentaje = Math.round(probabilidadAyudaGeneral * 100);
+            document.getElementById("config-prob-slider").value = porcentaje;
+            document.getElementById("config-prob-valor").innerText = porcentaje + "%";
+            actualizarTogglesConfig();
+        }
+
+        function cerrarConfig() {
+            document.getElementById("pantalla-config").style.display = "none";
+            document.getElementById("pantalla-dificultad").style.display = "flex";
+        }
+
+        function cambiarProbabilidadAyudaGeneral(valor) {
+            probabilidadAyudaGeneral = parseInt(valor) / 100;
+            localStorage.setItem("probAyudaGeneralGuerra", probabilidadAyudaGeneral);
+            document.getElementById("config-prob-valor").innerText = valor + "%";
+        }
+
+        // ================= TOAST DE NOTIFICACIONES =================
+
+        let colaToasts = [];
+        let toastActivo = false;
+
+        function mostrarToast(mensaje) {
+            colaToasts.push(mensaje);
+            procesarColaToasts();
+        }
+
+        function procesarColaToasts() {
+            if (toastActivo || colaToasts.length === 0) return;
+            toastActivo = true;
+            let mensaje = colaToasts.shift();
+            let el = document.getElementById("toast-logro");
+            el.innerText = mensaje;
+            el.classList.add("mostrar");
+            setTimeout(() => {
+                el.classList.remove("mostrar");
+                setTimeout(() => {
+                    toastActivo = false;
+                    procesarColaToasts();
+                }, 300);
+            }, 3000);
+        }
+
+        // ================= RACHA DIARIA =================
+
+        function verificarRachaDiaria() {
+            let hoy = new Date().toDateString();
+            let datos = JSON.parse(localStorage.getItem("rachaGuerra") || '{"ultimaFecha":"","dias":0}');
+            if (datos.ultimaFecha === hoy) return; // ya reclamada hoy
+            let ayer = new Date(Date.now() - 86400000).toDateString();
+            datos.dias = (datos.ultimaFecha === ayer) ? datos.dias + 1 : 1;
+            datos.ultimaFecha = hoy;
+            localStorage.setItem("rachaGuerra", JSON.stringify(datos));
+
+            let bono = Math.min(datos.dias, 7);
+            nucleos += bono;
+            localStorage.setItem("nucleosGuerra", nucleos);
+            actualizarNucleosInicio();
+            mostrarToast(`🔥 Racha de ${datos.dias} día${datos.dias > 1 ? "s" : ""}\n+${bono}🔷 gemas`);
+        }
+
+
+    // ================= SUB-SPRINT 7.2 — ORO REAL Y SPAWN DE TROPAS =================
+    // Mismos valores de stats que el juego 2D original.
+    const tiposTropas = {
+        espadachin: { hp: 45, daño: 8, rango: 20, velocidad: 1.4, costo: 20, color: "#60a5fa", radio: 8, tipo: "mele" },
+        arquero:    { hp: 25, daño: 12, rango: 150, velocidad: 1.0, costo: 40, color: "#34d399", radio: 7, tipo: "rango" },
+        tanque:     { hp: 120, daño: 5, rango: 20, velocidad: 0.7, costo: 75, color: "#fbbf24", radio: 12, tipo: "mele" },
+        enemigo_debil:  { hp: 35, daño: 6, rango: 20, velocidad: 1.1, color: "#f87171", radio: 8, tipo: "mele" },
+        enemigo_fuerte: { hp: 85, daño: 12, rango: 20, velocidad: 0.8, color: "#ef4444", radio: 11, tipo: "mele" },
+        jefe: { hp: 320, daño: 18, rango: 45, velocidad: 0.55, color: "#a855f7", radio: 18, tipo: "jefe" }
+    };
+
+    let juegoActivo = false;
+    let oro = 40;
+    let nivelActual = 1;
+    let dificultadElegida = "normal";
+    let multiplicadorDañoTropas = 1;
+    let multiplicadorCostoTropas = 1;
+    let record = parseInt(localStorage.getItem("recordGuerraNivel")) || 0;
+
+    // --- Sub-sprint 7.4: estado real de combate ---
+    let baseAliada = { hp: 100, maxHp: 100, yLogico: 460 };
+    let baseEnemiga = { hp: 60, maxHp: 60, yLogico: 40 };
+    let modVidaEnemigo = 1, modDañoEnemigo = 1, modVelEnemigo = 1;
+    let spawnTimer = 0;
+    let spawnRate = 120;
+    let esNivelJefe = false;
+    let jefeGenerado = false;
+    let jefeSpawnTimer = 0;
+    let bajas = 0;
+
+    // --- Sub-sprint 7.5: sistema de combo (portado del 2D) ---
+    // Matar enemigos en cadena (ventana de ~0.75s entre bajas) acumula un combo;
+    // a partir de x3 cada baja da un bono de oro de comboCuenta * 2.
+    let comboCuenta = 0;
+    let comboTimer = 0;
+    const comboVentana = 45; // ~0.75s a 60fps
+
+    // --- Sub-sprint 7.5: récord también al completar nivel (no solo al perder) ---
+    let nuevoRecordLogrado = false;
+
+    let hechizoCooldownActual = 0;
+    const hechizoCooldownMax = 1200; // ~20s a 60fps
+    let segundoMostrado = 0;
+    let juegoPausado = false;
+    let modalAbierto = false;
+    let modalCallback = null;
+
+    function actualizarHudOro() {
+        document.getElementById("span-oro").innerText = oro;
+        for (let tipo of ["espadachin", "arquero", "tanque"]) {
+            let costoReal = Math.round(tiposTropas[tipo].costo * multiplicadorCostoTropas);
+            document.getElementById("btn-" + tipo).disabled = oro < costoReal;
+        }
+    }
+
+    // --- Sub-sprint 7.5: indicador 🔥 xN en el HUD mientras el combo está activo ---
+    // (feedback mínimo; el texto flotante "¡xN COMBO!" sobre el enemigo llega en la fase visual)
+    function actualizarIndicadorCombo() {
+        let el = document.getElementById("stat-combo");
+        if (comboCuenta >= 3 && comboTimer > 0) {
+            document.getElementById("span-combo").innerText = comboCuenta;
+            el.style.display = "";
+        } else {
+            el.style.display = "none";
+        }
+    }
+
+    // --- Sub-sprint 7.5: 🏆 récord visible en el HUD ---
+    function actualizarHudRecord() {
+        document.getElementById("span-record").innerText = record;
+    }
+
+    // --- Constructores 3D por tipo de tropa (reutilizan las funciones del Sprint 3) ---
+    function crearModelo3DTropa(tipo, color) {
+        if (tipo === "espadachin") return crearEspadachin(color);
+        if (tipo === "arquero") return crearArquero(color);
+        if (tipo === "tanque") return crearTanque(color);
+    }
+
+    // ================= SUB-SPRINT 7.3 — SELECCIÓN + ARRASTRE TÁCTIL =================
+    // Igual que en el 2D: tocar un botón SELECCIONA la tropa (no la despliega),
+    // y arrastrar sobre el campo elige la columna; al soltar, se despliega ahí.
+
+    let tropaSeleccionada = "espadachin";
+
+    function seleccionarTropa(tipo) {
+        tropaSeleccionada = tipo;
+        document.querySelectorAll(".btn-tropa").forEach(btn => btn.classList.remove("seleccionado"));
+        document.getElementById("btn-" + tipo).classList.add("seleccionado");
+    }
+    seleccionarTropa("espadachin"); // selección inicial por defecto
+
+    // --- Despliegue real de una tropa aliada en una columna (x) específica, pagada con oro real ---
+    function desplegarTropaEnX(tipo, xLogico) {
+        if (!juegoActivo || juegoPausado || modalAbierto) return;
+        let config = tiposTropas[tipo];
+        let costoReal = Math.round(config.costo * multiplicadorCostoTropas);
+        if (oro < costoReal) return;
+
+        oro -= costoReal;
+        actualizarHudOro();
+
+        let unidad = crearUnidadCombate("aliado", tipo, xLogico, 415);
+        unidadesAliadas.push(unidad);
+        sonidoColocarTropa();
+        actualizarProgresoDesafio("desplegador", 1); // Sub-sprint 7.13
+    }
+
+    // --- Previsualización translúcida mientras se arrastra ---
+    let grupoPreview = null;
+    let lineaGuia = null;
+    let estaArrastrando = false;
+    let usandoTactil = false;
+
+    function hacerTranslucido(grupo, opacidad) {
+        grupo.traverse(obj => {
+            if (obj.isMesh) {
+                obj.material = obj.material.clone();
+                obj.material.transparent = true;
+                obj.material.opacity = opacidad;
+                obj.castShadow = false;
+            }
+        });
+    }
+
+    function crearPreview(xLogico) {
+        if (!juegoActivo) return;
+        let config = tiposTropas[tropaSeleccionada];
+
+        grupoPreview = crearModelo3DTropa(tropaSeleccionada, obtenerColorTropa(tropaSeleccionada));
+        hacerTranslucido(grupoPreview, 0.5);
+        grupoPreview.position.set(xLogicoAMundo(xLogico), 0, yLogicoAMundo(415));
+        escena.add(grupoPreview);
+
+        let geoGuia = new THREE.BoxGeometry(0.04, 0.02, LARGO_CAMPO);
+        let matGuia = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 });
+        lineaGuia = new THREE.Mesh(geoGuia, matGuia);
+        lineaGuia.position.set(xLogicoAMundo(xLogico), 0.015, 0);
+        escena.add(lineaGuia);
+    }
+
+    function moverPreview(xLogico) {
+        if (!grupoPreview) return;
+        let xMundo = xLogicoAMundo(xLogico);
+        grupoPreview.position.x = xMundo;
+        if (lineaGuia) lineaGuia.position.x = xMundo;
+    }
+
+    function quitarPreview() {
+        if (grupoPreview) {
+            escena.remove(grupoPreview);
+            grupoPreview.traverse(obj => { if (obj.isMesh) obj.material.dispose(); });
+            grupoPreview = null;
+        }
+        if (lineaGuia) {
+            escena.remove(lineaGuia);
+            lineaGuia.geometry.dispose();
+            lineaGuia.material.dispose();
+            lineaGuia = null;
+        }
+    }
+
+    function obtenerXDesdeEvento(clientX) {
+        let rect = lienzo.getBoundingClientRect();
+        let proporcion = (clientX - rect.left) / rect.width;
+        return Math.max(0, Math.min(ANCHO_LOGICO, proporcion * ANCHO_LOGICO));
+    }
+
+    let xArrastreActual = 200;
+
+    // (El registro de los eventos touch/mouse sobre "lienzo" se hace más abajo,
+    // después de que la constante `lienzo` ya está declarada — ver el final del script.)
+
+    function iniciarJuego(dificultad) {
+        dificultadElegida = dificultad;
+        nivelActual = 1;
+        actualizarProgresoDesafio("maratonista", 1); // Sub-sprint 7.13
+
+        // Sub-sprint 7.9: la caja central del HUD muestra la dificultad en curso
+        // (sustituye a la antigua etiqueta de versión/dev retirada de esta pantalla)
+        let etiquetasDificultad = { facil: "FÁCIL", normal: "NORMAL", dificil: "DIFÍCIL" };
+        document.getElementById("span-dificultad-hud").innerText = etiquetasDificultad[dificultad] || "NORMAL";
+
+        if (dificultad === "facil") { oro = 60; modVidaEnemigo = 0.8; modDañoEnemigo = 0.7; modVelEnemigo = 0.9; }
+        else if (dificultad === "dificil") { oro = 30; modVidaEnemigo = 1.3; modDañoEnemigo = 1.3; modVelEnemigo = 1.1; }
+        else { oro = 40; modVidaEnemigo = 1; modDañoEnemigo = 1; modVelEnemigo = 1; }
+
+        multiplicadorDañoTropas = 1 + 0.08 * (mejoras["daño"] || 0);
+        multiplicadorCostoTropas = Math.max(0.6, 1 - 0.05 * (mejoras.costo || 0));
+        oro += (mejoras.oro || 0) * 10;
+
+        baseAliada.maxHp = Math.floor(100 * (1 + 0.10 * (mejoras.vida || 0)));
+        baseAliada.hp = baseAliada.maxHp;
+        baseEnemiga.maxHp = 100;
+        baseEnemiga.hp = baseEnemiga.maxHp;
+
+        spawnTimer = 0;
+        spawnRate = 120;
+        esNivelJefe = false;
+        jefeGenerado = false;
+        jefeSpawnTimer = 0;
+        bajas = 0;
+        comboCuenta = 0; comboTimer = 0;            // Sub-sprint 7.5
+        actualizarIndicadorCombo();                  // Sub-sprint 7.5
+        shakeMag = 0; shakeTimer = 0; flashHechizo = 0; // Sub-sprint 7.6 (paridad con el 2D)
+        record = parseInt(localStorage.getItem("recordGuerraNivel")) || 0; // Sub-sprint 7.5
+        actualizarHudRecord();                       // Sub-sprint 7.5
+        nuevoRecordLogrado = false;                  // Sub-sprint 7.5
+        juegoPausado = false;
+        document.getElementById("btn-pausa").innerText = "⏸️";
+        document.getElementById("btn-pausa").style.background = "#334155";
+
+        limpiarUnidadesYProyectiles();
+
+        document.getElementById("costo-espadachin").innerText = Math.round(tiposTropas.espadachin.costo * multiplicadorCostoTropas);
+        document.getElementById("costo-arquero").innerText = Math.round(tiposTropas.arquero.costo * multiplicadorCostoTropas);
+        document.getElementById("costo-tanque").innerText = Math.round(tiposTropas.tanque.costo * multiplicadorCostoTropas);
+
+        actualizarHudOro();
+        document.getElementById("span-nivel").innerText = nivelActual;
+
+        document.getElementById("pantalla-dificultad").style.display = "none";
+        document.getElementById("ui-superior").style.display = "flex";
+        document.getElementById("botonera").style.display = "flex";
+        document.getElementById("btn-hechizo").style.display = "flex";
+        document.getElementById("btn-sonido").style.display = "flex";
+        juegoActivo = true;
+    }
+
+    const lienzo = document.getElementById("lienzo3d");
+
+    // --- Escena ---
+    const escena = new THREE.Scene();
+    escena.background = new THREE.Color(0x0f172a); // mismo tono oscuro que el fondo actual
+    escena.fog = new THREE.Fog(0x0f172a, 15, 40); // niebla muy sutil, solo afecta más allá del campo de juego
+
+    // --- Cámara ---
+    // Perspectiva, mirando hacia el "campo de batalla" desde un ángulo alto,
+    // similar a como se ve el juego 2D actual pero con profundidad real.
+    //
+    // SUB-SPRINT 5.2: se bajó el FOV (menos distorsión/ojo de pez) y se subió/alejó
+    // un poco la cámara para que ambas fortalezas (incluida la más cercana, que por
+    // estar más cerca se ve más "alta") entren completas en el encuadre 4:5.
+    const CAMARA_POS_BASE = new THREE.Vector3(0, 10.5, 8.3);
+    const CAMARA_MIRA_BASE = new THREE.Vector3(0, 0.5, -0.3);
+
+    const camara = new THREE.PerspectiveCamera(42, 400 / 500, 0.1, 100);
+    camara.position.copy(CAMARA_POS_BASE);
+    camara.lookAt(CAMARA_MIRA_BASE);
+
+    // Ligero balanceo idle de la cámara, para que la escena no se sienta "congelada"
+    // incluso cuando no hay nada animándose en primer plano.
+    function actualizarCamara(tiempo) {
+        camara.position.x = CAMARA_POS_BASE.x + Math.sin(tiempo * 0.15) * 0.15;
+        camara.position.y = CAMARA_POS_BASE.y + Math.sin(tiempo * 0.2) * 0.08;
+
+        // --- Sub-sprint 7.6: camera shake ---
+        if (shakeTimer > 0) {
+            if (!juegoPausado && !modalAbierto) shakeTimer--;
+            let fuerza = (shakeTimer / shakeDuracion) * shakeMag * 0.022;
+            camara.position.x += (Math.random() * 2 - 1) * fuerza;
+            camara.position.y += (Math.random() * 2 - 1) * fuerza;
+            if (shakeTimer === 0) { shakeMag = 0; shakeDuracion = 1; }
+        }
+
+        camara.lookAt(CAMARA_MIRA_BASE);
+    }
+
+    // ================= SUB-SPRINT 1.2 — TERRENO =================
+    // Nota: se usan materiales "Basic" (sin luz) porque la iluminación
+    // llega en el Sub-sprint 1.3. Por ahora el terreno se ve plano/sin sombrear.
+
+    const ANCHO_CAMPO = 8;   // equivalente al eje X (ancho del campo)
+    const LARGO_CAMPO = 10;  // equivalente al eje Z (profundidad: base propia <-> base enemiga)
+
+    // Suelo de césped
+    const geoSuelo = new THREE.PlaneGeometry(ANCHO_CAMPO, LARGO_CAMPO);
+    const matSuelo = new THREE.MeshStandardMaterial({ color: 0x1c3a24, roughness: 0.95 });
+    const suelo = new THREE.Mesh(geoSuelo, matSuelo);
+    suelo.rotation.x = -Math.PI / 2;
+    suelo.receiveShadow = true;
+    escena.add(suelo);
+
+    // Camino de tierra central (la perspectiva de la cámara ya lo hace ver
+    // más angosto hacia el fondo, sin necesidad de trucos como en la versión 2.5D)
+    const geoCamino = new THREE.PlaneGeometry(2.2, LARGO_CAMPO);
+    const matCamino = new THREE.MeshStandardMaterial({ color: 0x5c4734, roughness: 0.9 });
+    const camino = new THREE.Mesh(geoCamino, matCamino);
+    camino.rotation.x = -Math.PI / 2;
+    camino.position.y = 0.01; // ligeramente elevado para evitar z-fighting con el suelo
+    camino.receiveShadow = true;
+    escena.add(camino);
+
+    // Matas de césped decorativas a los lados del camino (conos simples)
+    //
+    // SUB-SPRINT 5.3: en vez de 55 THREE.Mesh individuales (55 draw calls),
+    // se usa un único THREE.InstancedMesh — la GPU los dibuja todos en UNA
+    // sola llamada, lo cual es mucho más liviano en un celular.
+    const geoMata = new THREE.ConeGeometry(0.06, 0.22, 5);
+    const matMata = new THREE.MeshStandardMaterial({ color: 0x2f6b3f, roughness: 0.85 });
+
+    const datosCesped = [];
+    for (let i = 0; i < 55; i++) {
+        let x = (Math.random() - 0.5) * ANCHO_CAMPO * 0.95;
+        if (Math.abs(x) < 1.3) continue; // dejar libre el camino central
+        let z = (Math.random() - 0.5) * LARGO_CAMPO * 0.9;
+        datosCesped.push({ x, z, rotBase: Math.random() * Math.PI, fase: Math.random() * Math.PI * 2 });
+    }
+
+    const cespedInstanced = new THREE.InstancedMesh(geoMata, matMata, datosCesped.length);
+    cespedInstanced.castShadow = false; // las matas ya no proyectan sombra individual: 55 sombras costaban más de lo que se notaba
+    cespedInstanced.receiveShadow = true;
+    escena.add(cespedInstanced);
+
+    const dummyTransform = new THREE.Object3D();
+    for (let i = 0; i < datosCesped.length; i++) {
+        let d = datosCesped[i];
+        dummyTransform.position.set(d.x, 0.11, d.z);
+        dummyTransform.rotation.y = d.rotBase;
+        dummyTransform.updateMatrix();
+        cespedInstanced.setMatrixAt(i, dummyTransform.matrix);
+    }
+    cespedInstanced.instanceMatrix.needsUpdate = true;
+
+    // ================= SUB-SPRINT 1.3 — ILUMINACIÓN =================
+
+    const luzAmbiental = new THREE.AmbientLight(0x8899aa, 0.68);
+    escena.add(luzAmbiental);
+
+    const luzSol = new THREE.DirectionalLight(0xfff2d6, 1.0);
+    luzSol.position.set(4, 8, 3);
+    luzSol.castShadow = true;
+    luzSol.shadow.mapSize.width = 768;
+    luzSol.shadow.mapSize.height = 768;
+    luzSol.shadow.camera.left = -6;
+    luzSol.shadow.camera.right = 6;
+    luzSol.shadow.camera.top = 6;
+    luzSol.shadow.camera.bottom = -6;
+    luzSol.shadow.camera.near = 0.5;
+    luzSol.shadow.camera.far = 20;
+    escena.add(luzSol);
+
+    // ================= SUB-SPRINT 2.1 — FORTALEZA ALIADA =================
+    // Función reutilizable: crea una fortaleza (muro + 2 torres + techos + bandera).
+    // Se reutilizará en el Sub-sprint 2.2 para la fortaleza enemiga, cambiando colores.
+
+    function crearFortaleza(colorMuro, colorTecho, colorBandera) {
+        const grupo = new THREE.Group();
+
+        // Muro central
+        const geoMuro = new THREE.BoxGeometry(1.8, 1, 1);
+        const matMuro = new THREE.MeshStandardMaterial({ color: colorMuro, roughness: 0.8 });
+        const muro = new THREE.Mesh(geoMuro, matMuro);
+        muro.position.y = 0.5;
+        muro.castShadow = true;
+        muro.receiveShadow = true;
+        grupo.add(muro);
+
+        // Almenas (crenellations) sobre el muro
+        const geoAlmena = new THREE.BoxGeometry(0.22, 0.18, 1.02);
+        const matAlmena = new THREE.MeshStandardMaterial({ color: colorMuro, roughness: 0.8 });
+        for (let i = 0; i < 5; i++) {
+            let almena = new THREE.Mesh(geoAlmena, matAlmena);
+            almena.position.set(-0.72 + i * 0.36, 1.09, 0);
+            almena.castShadow = true;
+            grupo.add(almena);
+        }
+
+        // Torres laterales
+        const geoTorre = new THREE.CylinderGeometry(0.32, 0.36, 1.5, 12);
+        const matTorre = new THREE.MeshStandardMaterial({ color: colorMuro, roughness: 0.8 });
+        const geoTecho = new THREE.ConeGeometry(0.42, 0.55, 12);
+        const matTecho = new THREE.MeshStandardMaterial({ color: colorTecho, roughness: 0.6 });
+
+        for (let lado of [-1, 1]) {
+            let torre = new THREE.Mesh(geoTorre, matTorre);
+            torre.position.set(lado * 1.05, 0.75, 0);
+            torre.castShadow = true;
+            torre.receiveShadow = true;
+            grupo.add(torre);
+
+            let techo = new THREE.Mesh(geoTecho, matTecho);
+            techo.position.set(lado * 1.05, 1.5 + 0.27, 0);
+            techo.castShadow = true;
+            grupo.add(techo);
+        }
+
+        // Puerta (rectángulo oscuro incrustado en la cara frontal del muro)
+        const geoPuerta = new THREE.PlaneGeometry(0.5, 0.65);
+        const matPuerta = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 1 });
+        const puerta = new THREE.Mesh(geoPuerta, matPuerta);
+        puerta.position.set(0, 0.35, 0.51);
+        grupo.add(puerta);
+
+        // Asta y bandera
+        const geoAsta = new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6);
+        const matAsta = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.5 });
+        const asta = new THREE.Mesh(geoAsta, matAsta);
+        asta.position.set(0, 1.45, 0);
+        grupo.add(asta);
+
+        const geoBandera = new THREE.PlaneGeometry(0.35, 0.22);
+        const matBandera = new THREE.MeshStandardMaterial({ color: colorBandera, roughness: 0.6, side: THREE.DoubleSide });
+        const bandera = new THREE.Mesh(geoBandera, matBandera);
+        bandera.position.set(0.19, 1.78, 0);
+        grupo.add(bandera);
+        grupo.userData.bandera = bandera; // se anima ondeando en el Sub-sprint 5.1
+
+        return grupo;
+    }
+
+    const ZONA_ALIADA = LARGO_CAMPO / 2 - 1.5;   // cerca de la cámara (territorio propio)
+    const ZONA_ENEMIGA = -(LARGO_CAMPO / 2 - 1.5); // al fondo (territorio enemigo)
+
+    const fortalezaAliada = crearFortaleza(0x3b82f6, 0x1e3a8a, 0x38bdf8);
+    fortalezaAliada.position.set(0, 0, ZONA_ALIADA);
+    fortalezaAliada.rotation.y = Math.PI; // CORRECCIÓN: la puerta miraba hacia afuera del campo, no hacia el camino
+    escena.add(fortalezaAliada);
+
+    // ================= SUB-SPRINT 2.2 — FORTALEZA ENEMIGA =================
+    // Misma función, paleta de colores oscura/rojiza para diferenciar bando.
+
+    const fortalezaEnemiga = crearFortaleza(0x7f1d1d, 0x450a0a, 0xef4444);
+    fortalezaEnemiga.position.set(0, 0, ZONA_ENEMIGA);
+    // CORRECCIÓN: sin este giro, la puerta ya mira correctamente hacia el camino
+    escena.add(fortalezaEnemiga);
+
+    // ================= SUB-SPRINT 5.1 — PARTÍCULAS AMBIENTALES Y MOVIMIENTO DINÁMICO =================
+    // Pequeñas "luciérnagas" flotando por el campo (decorativas, no interactúan
+    // con el juego) + oscilación de banderas y césped, para que el escenario
+    // no se sienta estático aunque no haya unidades cerca.
+    // (Cantidad reducida de 22 a 14 en el Sub-sprint 6.2: cada una es un mesh
+    // individual —no instanciado, porque cada una necesita su propia opacidad
+    // parpadeante— así que cada una cuenta como un draw call aparte.)
+
+    const geoLuciernaga = new THREE.SphereGeometry(0.02, 6, 6);
+    const luciernagas3D = [];
+    for (let i = 0; i < 14; i++) {
+        let mat = new THREE.MeshStandardMaterial({
+            color: 0x7dd3fc, emissive: 0x7dd3fc, emissiveIntensity: 0.9, transparent: true, opacity: 0.7
+        });
+        let mesh = new THREE.Mesh(geoLuciernaga, mat);
+        mesh.position.set(
+            (Math.random() - 0.5) * ANCHO_CAMPO * 0.9,
+            0.3 + Math.random() * 1.2,
+            (Math.random() - 0.5) * LARGO_CAMPO * 0.9
+        );
+        escena.add(mesh);
+        luciernagas3D.push({
+            mesh,
+            fase: Math.random() * Math.PI * 2,
+            velY: 0.002 + Math.random() * 0.003,
+            radio: 0.05 + Math.random() * 0.1
+        });
+    }
+
+    function actualizarAmbiente3D(tiempo) {
+        // Banderas ondeando. NOTA/CORRECCIÓN: antes solo rotaban en el eje Y (vertical),
+        // que para un rectángulo girando sobre su propio centro apenas cambia su ancho
+        // aparente (~6% con 20°) — prácticamente imperceptible a la distancia de cámara.
+        // Ahora se agrega un cabeceo marcado en Z (como si el viento la empujara de lado
+        // a lado), que sí se nota con claridad, más un leve giro en Y de acompañamiento.
+        let i = 0;
+        for (let f of [fortalezaAliada.userData.bandera, fortalezaEnemiga.userData.bandera]) {
+            f.rotation.z = Math.sin(tiempo * 3 + i * 1.5) * 0.5;
+            f.rotation.y = Math.sin(tiempo * 2.2 + i * 1.5) * 0.25;
+            i++;
+        }
+
+        // Césped meciéndose levemente con el "viento".
+        // CORRECCIÓN: un ConeGeometry es una figura de revolución perfectamente
+        // simétrica alrededor de su propio eje Y — rotarlo en Y (como hacía antes)
+        // no produce NINGÚN cambio visual, sin importar el ángulo. El bamboleo debe
+        // ser una inclinación en X/Z (como si la punta del cono se moviera de lado).
+        for (let j = 0; j < datosCesped.length; j++) {
+            let d = datosCesped[j];
+            dummyTransform.position.set(d.x, 0.11, d.z);
+            dummyTransform.rotation.set(
+                Math.sin(tiempo * 1.5 + d.fase) * 0.22,
+                d.rotBase,
+                Math.cos(tiempo * 1.3 + d.fase) * 0.15
+            );
+            dummyTransform.updateMatrix();
+            cespedInstanced.setMatrixAt(j, dummyTransform.matrix);
+        }
+        cespedInstanced.instanceMatrix.needsUpdate = true;
+
+        // Luciérnagas flotando en pequeños círculos, subiendo y bajando
+        for (let l of luciernagas3D) {
+            l.fase += 0.01;
+            l.mesh.position.y += Math.sin(l.fase * 3) * l.velY;
+            l.mesh.position.x += Math.cos(l.fase) * 0.0025;
+            l.mesh.position.z += Math.sin(l.fase * 0.7) * 0.0025;
+            l.mesh.material.opacity = 0.45 + Math.sin(l.fase * 4) * 0.25;
+        }
+    }
+
+    // ================= SUB-SPRINT 3.1 — UNIDAD: ESPADACHÍN =================
+    // Cuerpo + cabeza + espada + escudo pequeño, con geometrías simples (sin
+    // CapsuleGeometry porque no existe en la versión r128 de Three.js que usamos).
+
+    // --- Cuerpo base compartido por todas las unidades humanoides (torso, piernas, cabeza) ---
+    function crearCuerpoBasico(colorCuerpo, colorOjos = 0xe0f2fe) {
+        const grupo = new THREE.Group();
+
+        const geoCuerpo = new THREE.CylinderGeometry(0.16, 0.2, 0.46, 7);
+        const matCuerpo = new THREE.MeshStandardMaterial({ color: colorCuerpo, roughness: 0.75 });
+        const cuerpo = new THREE.Mesh(geoCuerpo, matCuerpo);
+        cuerpo.position.y = 0.23 + 0.14; // pies en y=0, torso centrado arriba de las piernas
+        cuerpo.castShadow = true;
+        cuerpo.receiveShadow = true;
+        grupo.add(cuerpo);
+
+        const geoPiernas = new THREE.CylinderGeometry(0.14, 0.12, 0.28, 6);
+        const matPiernas = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+        const piernas = new THREE.Mesh(geoPiernas, matPiernas);
+        piernas.position.y = 0.14;
+        piernas.castShadow = true;
+        grupo.add(piernas);
+
+        const geoCabeza = new THREE.SphereGeometry(0.14, 8, 6);
+        const matCabeza = new THREE.MeshStandardMaterial({ color: colorCuerpo, roughness: 0.7 });
+        const cabeza = new THREE.Mesh(geoCabeza, matCabeza);
+        cabeza.position.y = 0.23 + 0.28 + 0.13;
+        cabeza.castShadow = true;
+        grupo.add(cabeza);
+
+        // Ojos brillantes (blancos/azulados en aliados, rojos en enemigos vía colorOjos)
+        const geoOjo = new THREE.SphereGeometry(0.022, 6, 5);
+        const matOjo = new THREE.MeshStandardMaterial({ color: colorOjos, emissive: colorOjos, emissiveIntensity: 0.7, roughness: 0.4 });
+        for (let lado of [-1, 1]) {
+            let ojo = new THREE.Mesh(geoOjo, matOjo);
+            ojo.position.set(lado * 0.055, cabeza.position.y + 0.01, 0.125);
+            grupo.add(ojo);
+        }
+
+        return grupo;
+    }
+
+    function crearEspadachin(colorCuerpo) {
+        const grupo = crearCuerpoBasico(colorCuerpo);
+
+        // Espada (hoja + empuñadura), sostenida en diagonal al costado derecho
+        const geoHoja = new THREE.BoxGeometry(0.035, 0.5, 0.06);
+        const matHoja = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.5 });
+        const hoja = new THREE.Mesh(geoHoja, matHoja);
+        hoja.position.set(0.26, 0.55, 0);
+        hoja.rotation.z = -Math.PI / 7;
+        hoja.castShadow = true;
+        grupo.add(hoja);
+
+        const geoEmpunadura = new THREE.CylinderGeometry(0.03, 0.03, 0.1, 6);
+        const matEmpunadura = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
+        const empunadura = new THREE.Mesh(geoEmpunadura, matEmpunadura);
+        empunadura.position.set(0.18, 0.32, 0);
+        empunadura.rotation.z = -Math.PI / 7;
+        grupo.add(empunadura);
+
+        // Escudo pequeño en el otro brazo
+        const geoEscudo = new THREE.CylinderGeometry(0.14, 0.14, 0.03, 12);
+        const matEscudo = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
+        const escudo = new THREE.Mesh(geoEscudo, matEscudo);
+        escudo.rotation.x = Math.PI / 2;
+        escudo.position.set(-0.22, 0.4, 0.05);
+        escudo.castShadow = true;
+        grupo.add(escudo);
+
+        return grupo;
+    }
+
+    // (la instancia de prueba estática de este sub-sprint se retiró en el Sub-sprint 4.1,
+    // reemplazada por unidades que se mueven usando el mapeo real de coordenadas)
+
+    // ================= SUB-SPRINT 3.2 — UNIDAD: ARQUERO =================
+    // Mismo cuerpo base + arco (usando un Torus parcial, ideal para curvas de arco)
+    // y una flecha lista para disparar.
+
+    function crearArquero(colorCuerpo) {
+        const grupo = crearCuerpoBasico(colorCuerpo);
+
+        // Arco: medio toroide (arc = PI) da justo la forma curva de un arco
+        const geoArco = new THREE.TorusGeometry(0.28, 0.02, 6, 16, Math.PI);
+        const matArco = new THREE.MeshStandardMaterial({ color: 0x92653a, roughness: 0.6 });
+        const arco = new THREE.Mesh(geoArco, matArco);
+        arco.position.set(0.28, 0.4, 0);
+        arco.rotation.z = Math.PI / 2; // orienta la curva verticalmente, hacia adelante
+        arco.castShadow = true;
+        grupo.add(arco);
+
+        // Cuerda del arco (línea recta entre las dos puntas)
+        const geoCuerda = new THREE.CylinderGeometry(0.004, 0.004, 0.56, 4);
+        const matCuerda = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
+        const cuerda = new THREE.Mesh(geoCuerda, matCuerda);
+        cuerda.position.set(0.28, 0.4, 0.02);
+        grupo.add(cuerda);
+
+        // Flecha lista, apoyada sobre la cuerda
+        const geoFlecha = new THREE.CylinderGeometry(0.012, 0.012, 0.32, 6);
+        const matFlecha = new THREE.MeshStandardMaterial({ color: 0xd6b98c, roughness: 0.7 });
+        const flecha = new THREE.Mesh(geoFlecha, matFlecha);
+        flecha.rotation.z = Math.PI / 2;
+        flecha.position.set(0.14, 0.4, 0.02);
+        flecha.castShadow = true;
+        grupo.add(flecha);
+
+        // Carcaj (aljaba) de flechas en la espalda
+        const geoCarcaj = new THREE.CylinderGeometry(0.06, 0.06, 0.3, 8);
+        const matCarcaj = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 });
+        const carcaj = new THREE.Mesh(geoCarcaj, matCarcaj);
+        carcaj.position.set(-0.1, 0.45, -0.15);
+        carcaj.rotation.x = -0.3;
+        carcaj.castShadow = true;
+        grupo.add(carcaj);
+
+        return grupo;
+    }
+
+    // (instancia de prueba estática retirada; ver Sub-sprint 4.1)
+
+    // ================= SUB-SPRINT 3.3 — UNIDAD: TANQUE =================
+    // Mismo cuerpo base pero más robusto (escalado), con un escudo grande
+    // que cubre casi todo el frente — igual que en la versión 2D.
+
+    function crearTanque(colorCuerpo) {
+        const grupo = crearCuerpoBasico(colorCuerpo);
+        grupo.scale.set(1.3, 1.15, 1.3); // más ancho y macizo que el resto de unidades
+
+        // Escudo grande frontal (forma ovalada: cilindro rotado y escalado en un eje)
+        const geoEscudo = new THREE.CylinderGeometry(0.3, 0.3, 0.05, 16);
+        const matEscudo = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0.3 });
+        const escudo = new THREE.Mesh(geoEscudo, matEscudo);
+        escudo.rotation.x = Math.PI / 2;
+        escudo.scale.set(1, 1.3, 1); // alarga el óvalo verticalmente
+        escudo.position.set(0, 0.42, 0.2);
+        escudo.castShadow = true;
+        escudo.receiveShadow = true;
+        grupo.add(escudo);
+
+        // Emblema al centro del escudo
+        const geoEmblema = new THREE.CylinderGeometry(0.09, 0.09, 0.02, 12);
+        const matEmblema = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.4, metalness: 0.4 });
+        const emblema = new THREE.Mesh(geoEmblema, matEmblema);
+        emblema.rotation.x = Math.PI / 2;
+        emblema.position.set(0, 0.42, 0.235);
+        grupo.add(emblema);
+
+        return grupo;
+    }
+
+    // (instancia de prueba estática retirada; ver Sub-sprint 4.1)
+
+    // ================= SUB-SPRINT 3.4 — ENEMIGOS Y JEFE =================
+    // Reutilizan el mismo cuerpo base con ojos rojos brillantes; el enemigo débil
+    // lleva espada (como el espadachín), el fuerte lleva escudo (como el tanque),
+    // y el jefe es una versión más grande con corona y capa.
+
+    const COLOR_OJOS_ENEMIGO = 0xff3b3b;
+
+    function crearEnemigoDebil(colorCuerpo) {
+        const grupo = crearCuerpoBasico(colorCuerpo, COLOR_OJOS_ENEMIGO);
+
+        const geoHoja = new THREE.BoxGeometry(0.035, 0.45, 0.06);
+        const matHoja = new THREE.MeshStandardMaterial({ color: 0x71717a, roughness: 0.4, metalness: 0.4 });
+        const hoja = new THREE.Mesh(geoHoja, matHoja);
+        hoja.position.set(0.26, 0.52, 0);
+        hoja.rotation.z = -Math.PI / 6;
+        hoja.castShadow = true;
+        grupo.add(hoja);
+
+        return grupo;
+    }
+
+    function crearEnemigoFuerte(colorCuerpo) {
+        const grupo = crearCuerpoBasico(colorCuerpo, COLOR_OJOS_ENEMIGO);
+        grupo.scale.set(1.3, 1.15, 1.3);
+
+        const geoEscudo = new THREE.CylinderGeometry(0.3, 0.3, 0.05, 16);
+        const matEscudo = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.6 });
+        const escudo = new THREE.Mesh(geoEscudo, matEscudo);
+        escudo.rotation.x = Math.PI / 2;
+        escudo.scale.set(1, 1.3, 1);
+        escudo.position.set(0, 0.42, 0.2);
+        escudo.castShadow = true;
+        grupo.add(escudo);
+
+        return grupo;
+    }
+
+    function crearJefe(colorCuerpo) {
+        const grupo = crearCuerpoBasico(colorCuerpo, 0xffee58);
+        grupo.scale.set(1.9, 1.75, 1.9); // notablemente más grande que el resto
+
+        // Corona
+        const geoCorona = new THREE.CylinderGeometry(0.1, 0.13, 0.09, 8);
+        const matCorona = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.3, metalness: 0.7 });
+        const corona = new THREE.Mesh(geoCorona, matCorona);
+        corona.position.y = 0.23 + 0.28 + 0.13 + 0.14;
+        corona.castShadow = true;
+        grupo.add(corona);
+
+        // Capa (plano inclinado detrás de la espalda)
+        const geoCapa = new THREE.PlaneGeometry(0.42, 0.55);
+        const matCapa = new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.9, side: THREE.DoubleSide });
+        const capa = new THREE.Mesh(geoCapa, matCapa);
+        capa.position.set(0, 0.4, -0.16);
+        capa.rotation.x = 0.25;
+        capa.castShadow = true;
+        grupo.add(capa);
+
+        return grupo;
+    }
+
+    // (instancias de prueba estáticas de jefe/enemigos retiradas; ver Sub-sprint 4.1)
+
+    // ================= SUB-SPRINT 4.1 — MAPEO DE COORDENADAS (x,y) 2D → (x,z) 3D =================
+    // El juego 2D original usa un lienzo lógico de 400×500 (x: 0-400, y: 0-500,
+    // con y=0 en la base enemiga arriba e y=500 en la base propia abajo).
+    // Estas dos funciones traducen esa misma lógica a posiciones del mundo 3D,
+    // sin cambiar en nada las reglas del juego (colisiones, daño, velocidad, etc.
+    // seguirán calculándose en el espacio lógico 2D; esto SOLO convierte para dibujar).
+
+    const ANCHO_LOGICO = 400;
+    const ALTO_LOGICO = 500;
+
+    function xLogicoAMundo(xLogico) {
+        return (xLogico / ANCHO_LOGICO - 0.5) * ANCHO_CAMPO;
+    }
+
+    function yLogicoAMundo(yLogico) {
+        // y=0 (arriba, base enemiga) -> ZONA_ENEMIGA ; y=500 (abajo, base propia) -> ZONA_ALIADA
+        return ZONA_ENEMIGA + (yLogico / ALTO_LOGICO) * (ZONA_ALIADA - ZONA_ENEMIGA);
+    }
+
+    // ================= SUB-SPRINT 7.4 — COLISIONES, DAÑO REAL, NIVELES Y JEFES =================
+    // Reemplaza el sistema de demostración (disparadores de distancia) por
+    // combate real: búsqueda de objetivo por carril (igual que el 2D: dY>0,
+    // dY mínimo, dX<35), daño real con cooldown, muerte real, oleadas de
+    // enemigos, jefes cada 5 niveles, y fin de nivel / game over reales.
+
+    // --- Indicador de vida tipo "pila que se descarga", integrado a cada tropa ---
+    function crearIndicadorBateria() {
+        const grupo = new THREE.Group();
+        const ANCHO_BASE = 0.28;
+
+        const geoCasco = new THREE.BoxGeometry(ANCHO_BASE + 0.03, 0.09, 0.02);
+        const matCasco = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 });
+        const casco = new THREE.Mesh(geoCasco, matCasco);
+        grupo.add(casco);
+
+        const geoTerminal = new THREE.BoxGeometry(0.045, 0.045, 0.02);
+        const matTerminal = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 });
+        const terminal = new THREE.Mesh(geoTerminal, matTerminal);
+        terminal.position.set((ANCHO_BASE + 0.03) / 2 + 0.02, 0, 0);
+        grupo.add(terminal);
+
+        const geoRelleno = new THREE.BoxGeometry(1, 0.065, 0.025);
+        const matRelleno = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+        const relleno = new THREE.Mesh(geoRelleno, matRelleno);
+        relleno.scale.x = ANCHO_BASE;
+        grupo.add(relleno);
+
+        grupo.userData.relleno = relleno;
+        grupo.userData.anchoBase = ANCHO_BASE;
+        return grupo;
+    }
+
+    function actualizarIndicadorBateria(u) {
+        let bateria = u.bateria;
+        if (!bateria) return;
+        let pct = Math.max(0.02, u.hp / u.hpMax);
+        let relleno = bateria.userData.relleno;
+        let ancho = bateria.userData.anchoBase;
+        relleno.scale.x = ancho * pct;
+        relleno.position.x = (ancho / 2) * (pct - 1);
+        relleno.material.color.set(pct > 0.5 ? 0x22c55e : pct > 0.25 ? 0xfacc15 : 0xef4444);
+    }
+
+    function crearUnidadCombate(bando, tipo, xLogico, yLogico) {
+        let config = tiposTropas[tipo];
+        let direccion = bando === "aliado" ? -1 : 1;
+        let color = bando === "aliado" ? obtenerColorTropa(tipo) : config.color;
+        let modelo3D = bando === "aliado"
+            ? crearModelo3DTropa(tipo, color)
+            : (tipo === "enemigo_debil" ? crearEnemigoDebil(color) : tipo === "enemigo_fuerte" ? crearEnemigoFuerte(color) : crearJefe(color));
+        modelo3D.rotation.y = direccion < 0 ? Math.PI : 0;
+        escena.add(modelo3D);
+
+        let bateria = crearIndicadorBateria();
+        bateria.position.y = 1.05;
+        modelo3D.add(bateria);
+
+        // Sub-sprint 7.7: paridad de balance con el 2D — los jefes escalan a 0.12
+        // por nivel (los enemigos normales a 0.15), igual que en la versión 2D.
+        let tasaEscala = tipo === "jefe" ? 0.12 : 0.15;
+        let factorNivel = bando === "enemigo" ? (1 + (nivelActual - 1) * tasaEscala) : 1;
+        let hpBase = Math.round(config.hp * (bando === "enemigo" ? modVidaEnemigo * factorNivel : 1));
+
+        return {
+            grupo: modelo3D, bando, tipo, bateria,
+            logico: { x: xLogico, y: yLogico },
+            direccion,
+            // Sub-sprint 7.7: en el 2D el jefe NO escala velocidad con el nivel (los enemigos normales sí, +5%/nivel)
+            velocidad: config.velocidad * (bando === "enemigo" ? modVelEnemigo * (tipo === "jefe" ? 1 : (1 + (nivelActual - 1) * 0.05)) : 1),
+            radio: config.radio,
+            rango: config.rango,
+            tipoAtaque: config.tipo, // "mele" | "rango" | "jefe"
+            daño: Math.round(config.daño * (bando === "aliado" ? multiplicadorDañoTropas : modDañoEnemigo * factorNivel)),
+            hp: hpBase,
+            hpMax: hpBase,
+            cooldownAtaque: 0,
+            pulsoAtaque: 0,
+            estado: "caminando", // "caminando" | "atacando" | "muriendo"
+            timer: 0,
+            fase: Math.random() * 10,
+            esJefe: tipo === "jefe"
+        };
+    }
+
+    // --- Bamboleo al caminar/atacar: pequeño rebote vertical + balanceo ---
+    function aplicarBamboleoCaminata(u) {
+        u.fase += u.velocidad * 0.22;
+        u.grupo.position.y = Math.abs(Math.sin(u.fase)) * 0.035;
+        u.grupo.rotation.z = Math.sin(u.fase) * 0.05;
+    }
+
+    // --- Pulso visual de golpe cada vez que se resuelve un ataque (en vez de la
+    // estocada de tiempo fijo de la demo, ahora se dispara con el cooldown real) ---
+    function activarPulsoAtaque(u) {
+        u.pulsoAtaque = 8;
+    }
+
+    function actualizarPulsoAtaque(u) {
+        if (u.pulsoAtaque > 0) {
+            u.pulsoAtaque--;
+            u.grupo.rotation.x = -u.direccion * (u.pulsoAtaque / 8) * 0.4;
+        } else {
+            u.grupo.rotation.x = 0;
+        }
+    }
+
+    // --- Animación de muerte real: se encoge y se hunde, y se elimina de verdad ---
+    function actualizarMuerteCombate(u, arrayPropio, indice) {
+        u.timer--;
+        let progreso = 1 - u.timer / 30;
+        u.grupo.scale.setScalar(Math.max(0.001, 1 - progreso));
+        u.grupo.rotation.z = progreso * 0.6 * u.direccion;
+        u.grupo.position.y = -progreso * 0.15;
+        if (u.timer <= 0) {
+            escena.remove(u.grupo);
+            arrayPropio.splice(indice, 1);
+        }
+    }
+
+    // --- Proyectiles reales: con objetivo (homing simple hacia su posición actual) ---
+    const geoProyectilAsta = new THREE.CylinderGeometry(0.012, 0.012, 0.22, 6);
+    const geoProyectilPunta = new THREE.ConeGeometry(0.025, 0.08, 5);
+    const matProyectil = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.4, emissive: 0x775500, emissiveIntensity: 0.3 });
+    const LIMITE_PROYECTILES_REALES = 25;
+    let proyectilesReales = [];
+
+    function dispararProyectilReal(origen, objetivo) {
+        if (proyectilesReales.length >= LIMITE_PROYECTILES_REALES) return;
+
+        const grupo = new THREE.Group();
+        const asta = new THREE.Mesh(geoProyectilAsta, matProyectil);
+        asta.rotation.x = Math.PI / 2;
+        grupo.add(asta);
+        const punta = new THREE.Mesh(geoProyectilPunta, matProyectil);
+        punta.rotation.x = Math.PI / 2;
+        punta.position.z = -origen.direccion * 0.15;
+        grupo.add(punta);
+        grupo.position.set(xLogicoAMundo(origen.logico.x), 0.45, yLogicoAMundo(origen.logico.y));
+        escena.add(grupo);
+
+        proyectilesReales.push({
+            grupo,
+            logico: { x: origen.logico.x, y: origen.logico.y },
+            objetivo,
+            direccionFallback: origen.direccion,
+            daño: origen.daño,
+            velocidad: 7
+        });
+    }
+
+    function actualizarProyectilesReales() {
+        for (let i = proyectilesReales.length - 1; i >= 0; i--) {
+            let p = proyectilesReales[i];
+            let objetivoValido = p.objetivo && p.objetivo.hp > 0 && p.objetivo.estado !== "muriendo";
+
+            if (objetivoValido) {
+                let dx = p.objetivo.logico.x - p.logico.x;
+                let dy = p.objetivo.logico.y - p.logico.y;
+                let dist = Math.sqrt(dx * dx + dy * dy) || 1;
+                p.logico.x += (dx / dist) * p.velocidad;
+                p.logico.y += (dy / dist) * p.velocidad;
+                if (dist < 14) {
+                    p.objetivo.hp -= p.daño;
+                    crearExplosionParticulas3D(p.grupo.position, 0xffffff, 4);
+                    escena.remove(p.grupo);
+                    proyectilesReales.splice(i, 1);
+                    continue;
+                }
+            } else {
+                p.logico.y += p.direccionFallback * p.velocidad;
+            }
+
+            p.grupo.position.x = xLogicoAMundo(p.logico.x);
+            p.grupo.position.z = yLogicoAMundo(p.logico.y);
+
+            if (p.logico.y < 20 || p.logico.y > 480) {
+                escena.remove(p.grupo);
+                proyectilesReales.splice(i, 1);
+            }
+        }
+    }
+
+    // --- Partículas de impacto/muerte: pequeños fragmentos que salen disparados y se desvanecen ---
+    const geoParticula = new THREE.BoxGeometry(0.035, 0.035, 0.035);
+    const LIMITE_PARTICULAS_SIMULTANEAS = 120;
+    let particulasDemo = [];
+
+    function crearExplosionParticulas3D(posicionMundo, color, cantidad = 10) {
+        if (particulasDemo.length >= LIMITE_PARTICULAS_SIMULTANEAS) return;
+        cantidad = Math.min(cantidad, LIMITE_PARTICULAS_SIMULTANEAS - particulasDemo.length);
+
+        for (let i = 0; i < cantidad; i++) {
+            let mat = new THREE.MeshStandardMaterial({ color, roughness: 0.6, transparent: true, opacity: 1 });
+            let frag = new THREE.Mesh(geoParticula, mat);
+            frag.position.copy(posicionMundo);
+            frag.position.y = 0.25;
+            escena.add(frag);
+
+            let angulo = Math.random() * Math.PI * 2;
+            let vel = 0.02 + Math.random() * 0.035;
+            particulasDemo.push({
+                mesh: frag,
+                vx: Math.cos(angulo) * vel,
+                vz: Math.sin(angulo) * vel,
+                vy: 0.03 + Math.random() * 0.03,
+                vida: 28
+            });
+        }
+    }
+
+    function actualizarParticulasDemo() {
+        for (let i = particulasDemo.length - 1; i >= 0; i--) {
+            let f = particulasDemo[i];
+            f.vy -= 0.0035; // gravedad leve
+            f.mesh.position.x += f.vx;
+            f.mesh.position.y += f.vy;
+            f.mesh.position.z += f.vz;
+            f.vida--;
+            f.mesh.material.opacity = Math.max(0, f.vida / 28);
+            if (f.vida <= 0 || f.mesh.position.y < -0.3) {
+                escena.remove(f.mesh);
+                f.mesh.material.dispose();
+                particulasDemo.splice(i, 1);
+            }
+        }
+    }
+
+    // --- Resolución de combate para un bando completo (misma lógica que el 2D) ---
+    function actualizarCombate(propios, enemigos, baseObjetivo) {
+        for (let i = propios.length - 1; i >= 0; i--) {
+            let u = propios[i];
+
+            if (u.estado === "muriendo") {
+                actualizarMuerteCombate(u, propios, i);
+                continue;
+            }
+
+            if (u.cooldownAtaque > 0) u.cooldownAtaque--;
+            actualizarPulsoAtaque(u);
+            actualizarIndicadorBateria(u);
+
+            let objetivo = null;
+            let distMin = 9999;
+            for (let e of enemigos) {
+                if (e.estado === "muriendo") continue;
+                let dY = (u.direccion < 0) ? (u.logico.y - e.logico.y) : (e.logico.y - u.logico.y);
+                let dX = Math.abs(u.logico.x - e.logico.x);
+                if (dY > 0 && dY < distMin && dX < 35) {
+                    distMin = dY;
+                    objetivo = e;
+                }
+            }
+
+            if (!objetivo) {
+                let distBase = (u.direccion < 0) ? (u.logico.y - baseObjetivo.yLogico) : (baseObjetivo.yLogico - u.logico.y);
+                if (distBase > u.rango) {
+                    u.logico.y += u.direccion * u.velocidad;
+                    u.estado = "caminando";
+                } else {
+                    u.estado = "atacando";
+                    if (u.cooldownAtaque <= 0) {
+                        baseObjetivo.hp = Math.max(0, baseObjetivo.hp - u.daño);
+                        u.cooldownAtaque = 50;
+                        activarPulsoAtaque(u);
+                        if (u.bando === "enemigo") {
+                            sonidoDañoBase(u.esJefe);
+                            // Sub-sprint 7.6: feedback al recibir daño la base (portado del 2D)
+                            crearTextoFlotante(posBarraAliada.clone().setY(1.5), "-" + u.daño, "#f87171");
+                            activarShake(u.esJefe ? 10 : 6, u.esJefe ? 15 : 10);
+                        }
+                    }
+                }
+            } else {
+                if (distMin > u.rango) {
+                    u.logico.y += u.direccion * u.velocidad;
+                    u.estado = "caminando";
+                } else {
+                    u.estado = "atacando";
+                    if (u.cooldownAtaque <= 0) {
+                        if (u.tipoAtaque === "rango") {
+                            dispararProyectilReal(u, objetivo);
+                        } else {
+                            objetivo.hp -= u.daño;
+                            crearExplosionParticulas3D(objetivo.grupo.position, 0xffffff, 3);
+                            // Sub-sprint 7.6: texto de daño (blanco si golpea el aliado, rojo si golpea el enemigo)
+                            crearTextoFlotante(posSobreUnidad(objetivo), "-" + u.daño, u.bando === "aliado" ? "#ffffff" : "#f87171");
+                            if (u.esJefe) {
+                                activarShake(8, 12); // Sub-sprint 7.6
+                                for (let e2 of enemigos) {
+                                    if (e2 !== objetivo && e2.estado !== "muriendo" && Math.abs(e2.logico.x - u.logico.x) < 50 && Math.abs(e2.logico.y - u.logico.y) < 50) {
+                                        let dañoSalpicadura = Math.floor(u.daño * 0.5);
+                                        e2.hp -= dañoSalpicadura;
+                                        crearTextoFlotante(posSobreUnidad(e2), "-" + dañoSalpicadura, "#a855f7"); // Sub-sprint 7.6
+                                    }
+                                }
+                            }
+                        }
+                        u.cooldownAtaque = 40;
+                        activarPulsoAtaque(u);
+                    }
+                }
+            }
+
+            aplicarBamboleoCaminata(u);
+            u.grupo.position.x = xLogicoAMundo(u.logico.x);
+            u.grupo.position.z = yLogicoAMundo(u.logico.y);
+
+            if (u.hp <= 0 && u.estado !== "muriendo") {
+                u.estado = "muriendo";
+                u.timer = 30;
+                crearExplosionParticulas3D(u.grupo.position, u.bando === "aliado" ? 0x60a5fa : 0x7f1d1d, u.esJefe ? 20 : 10);
+                if (u.bando === "enemigo") {
+                    bajas++;
+                    actualizarProgresoDesafio("cazador", 1); // Sub-sprint 7.13
+                    let recompensa = 15;
+                    if (u.esJefe) recompensa += 50;
+                    sonidoMuerteEnemigo(u.esJefe);
+                    if (u.esJefe) {
+                        statsGuerra.jefesDerrotados++;
+                        guardarStats();
+                        verificarLogros();
+                        actualizarProgresoDesafio("jefeUno", 1); // Sub-sprint 7.13
+                        actualizarProgresoDesafio("jefeDos", 1); // Sub-sprint 7.13
+                        // Sub-sprint 7.6: feedback de muerte de jefe (portado del 2D)
+                        activarShake(12, 20);
+                        crearTextoFlotante(posSobreUnidad(u), "+" + recompensa + "💰", "#fbbf24");
+                    }
+
+                    // --- Combo (Sub-sprint 7.5, portado del 2D) ---
+                    comboCuenta = comboTimer > 0 ? comboCuenta + 1 : 1;
+                    comboTimer = comboVentana;
+                    actualizarProgresoDesafio("comboCinco", comboCuenta, true); // Sub-sprint 7.13
+                    if (comboCuenta >= 3) {
+                        let bonoCombo = comboCuenta * 2;
+                        recompensa += bonoCombo;
+                        // Sub-sprint 7.6: texto flotante del combo sobre el enemigo
+                        crearTextoFlotante(posSobreUnidad(u), `¡x${comboCuenta} COMBO! +${bonoCombo}💰`, "#fde047", true);
+                    }
+                    actualizarIndicadorCombo();
+
+                    oro += recompensa;
+                    actualizarHudOro();
+                    actualizarProgresoDesafio("economista", recompensa); // Sub-sprint 7.13
+                }
+            }
+        }
+    }
+
+    // --- Oleadas de enemigos y jefes ---
+    function generarEnemigoReal() {
+        let tipo = Math.random() > 0.3 ? "enemigo_debil" : "enemigo_fuerte";
+        let xLogico = 40 + Math.random() * (ANCHO_LOGICO - 80);
+        unidadesEnemigas.push(crearUnidadCombate("enemigo", tipo, xLogico, baseEnemiga.yLogico + 45));
+    }
+
+    function generarJefeReal() {
+        unidadesEnemigas.push(crearUnidadCombate("enemigo", "jefe", ANCHO_LOGICO / 2, baseEnemiga.yLogico + 45));
+        mostrarToast("👑 ¡Un JEFE ha aparecido!");
+    }
+
+    // --- Hechizo de área: daña a todos los enemigos activos (portado del 2D) ---
+    function actualizarBotonHechizo() {
+        let btn = document.getElementById("btn-hechizo");
+        let icono = document.getElementById("icono-hechizo");
+        if (hechizoCooldownActual > 0) {
+            let seg = Math.ceil(hechizoCooldownActual / 60);
+            if (seg !== segundoMostrado) {
+                icono.innerText = seg;
+                segundoMostrado = seg;
+            }
+            btn.classList.add("enfriando");
+        } else if (segundoMostrado !== 0) {
+            icono.innerText = "⚡";
+            btn.classList.remove("enfriando");
+            segundoMostrado = 0;
+        }
+    }
+
+    function usarHechizo() {
+        if (!juegoActivo || juegoPausado || modalAbierto || hechizoCooldownActual > 0) return;
+        let dañoHechizo = 35 + Math.floor((nivelActual - 1) * 4);
+        for (let e of unidadesEnemigas) {
+            if (e.estado !== "muriendo") {
+                e.hp -= dañoHechizo;
+                crearTextoFlotante(posSobreUnidad(e), "-" + dañoHechizo, "#fde68a"); // Sub-sprint 7.6
+            }
+        }
+        if (unidadesEnemigas.length > 0) {
+            crearExplosionParticulas3D(new THREE.Vector3(0, 0.4, 0), 0xfde68a, 14);
+        }
+        hechizoCooldownActual = hechizoCooldownMax;
+        flashHechizo = 8;      // Sub-sprint 7.6 (portado del 2D)
+        activarShake(4, 8);    // Sub-sprint 7.6 (portado del 2D)
+        sonidoHechizo();
+        actualizarBotonHechizo();
+        actualizarProgresoDesafio("hechicero", 1); // Sub-sprint 7.13
+    }
+
+    // --- Pausa ---
+    function alternarPausa() {
+        if (!juegoActivo || modalAbierto) return;
+        juegoPausado = !juegoPausado;
+        let btn = document.getElementById("btn-pausa");
+        if (juegoPausado) {
+            btn.innerText = "▶️";
+            btn.style.background = "#10b981";
+            if (audioCtx && audioCtx.state === "running") audioCtx.suspend(); // Sub-sprint 7.12
+        } else {
+            btn.innerText = "⏸️";
+            btn.style.background = "#334155";
+            if (audioCtx && audioCtx.state === "suspended") audioCtx.resume(); // Sub-sprint 7.12
+        }
+    }
+
+    // --- Modal (nivel completado / base destruida): pausa real con botón continuar ---
+    function mostrarModal(titulo, mensaje, callback = null) {
+        document.getElementById("modal-titulo").innerText = titulo;
+        document.getElementById("modal-mensaje").innerText = mensaje;
+        document.getElementById("modal-overlay").style.display = "flex";
+        modalAbierto = true;
+        modalCallback = callback;
+    }
+
+    function cerrarModal() {
+        document.getElementById("modal-overlay").style.display = "none";
+        modalAbierto = false;
+        let cb = modalCallback;
+        modalCallback = null;
+        estaArrastrando = false;
+        quitarPreview();
+        if (cb) cb();
+    }
+
+    // --- Sonido y vibración (portado del 2D) ---
+    let audioCtx = null;
+
+    // ================= SUB-SPRINT 7.12 — MÚSICA DE FONDO (marcha 8-bit) =================
+    // Se genera por código con osciladores (igual que los efectos de sonido), sin
+    // archivos externos: se renderiza UNA vez a un buffer (OfflineAudioContext) y
+    // ese buffer se reproduce en loop. Comparte el interruptor 🔊/🔇 con los efectos.
+    let gainMusica = null;
+    let fuenteMusica = null;
+    let musicaIniciada = false;
+    const VOLUMEN_MUSICA = 0.38; // Sub-sprint 7.12.1: bajado de 0.55 para dejar espacio a los efectos
+
+    function construirBufferMusica(ctx) {
+        const BPM = 140;
+        const NEGRA = 60 / BPM;
+        const CORCHEA = NEGRA / 2;
+        const COMPASES = 4;
+        const CORCHEAS_TOTAL = COMPASES * 8; // 32
+        const DURACION = CORCHEAS_TOTAL * CORCHEA + 0.3;
+
+        // Notas (Hz). Progresión I - IV - V - I en Do mayor, estilo marcha alegre.
+        const bajo = [
+            130.81,130.81,196.00,130.81,   // C3 C3 G3 C3
+            174.61,174.61,130.81,130.81,   // F3 F3 C3 C3
+            196.00,196.00,196.00,196.00,   // G3 G3 G3 G3
+            130.81,130.81,130.81,130.81    // C3 C3 C3 C3
+        ];
+        const melodia = [
+            329.63,392.00,329.63,523.25,392.00,329.63,293.66,329.63,  // E G E C5 G E D E
+            349.23,440.00,349.23,523.25,440.00,349.23,329.63,349.23,  // F A F C5 A F E F
+            392.00,493.88,392.00,587.33,493.88,392.00,349.23,392.00,  // G B G D5 B G F G
+            329.63,293.66,261.63,293.66,329.63,392.00,523.25,523.25   // E D C D E G C5 C5
+        ];
+
+        const offline = new OfflineAudioContext(1, Math.ceil(ctx.sampleRate * DURACION), ctx.sampleRate);
+        const bus = offline.createGain();
+        bus.gain.value = 1;
+        bus.connect(offline.destination);
+
+        // Bajo: una nota por negra, onda cuadrada, ataque corto tipo "staccato" de marcha.
+        bajo.forEach((freq, i) => {
+            let t = i * NEGRA;
+            let osc = offline.createOscillator();
+            let g = offline.createGain();
+            osc.type = "square";
+            osc.frequency.value = freq;
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.11, t + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + NEGRA * 0.85);
+            osc.connect(g); g.connect(bus);
+            osc.start(t); osc.stop(t + NEGRA * 0.9);
+        });
+
+        // Melodía: una nota por corchea, onda cuadrada brillante.
+        melodia.forEach((freq, i) => {
+            let t = i * CORCHEA;
+            let osc = offline.createOscillator();
+            let g = offline.createGain();
+            osc.type = "square";
+            osc.frequency.value = freq;
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.09, t + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + CORCHEA * 0.8);
+            osc.connect(g); g.connect(bus);
+            osc.start(t); osc.stop(t + CORCHEA * 0.85);
+        });
+
+        // Percusión: golpe de ruido filtrado en cada corchea (acentuado en los tiempos
+        // fuertes) para reforzar el pulso de "marcha".
+        for (let i = 0; i < CORCHEAS_TOTAL; i++) {
+            let t = i * CORCHEA;
+            let esTiempoFuerte = i % 2 === 0;
+            let dur = 0.045;
+            let ruidoBuf = offline.createBuffer(1, Math.ceil(offline.sampleRate * dur), offline.sampleRate);
+            let datos = ruidoBuf.getChannelData(0);
+            for (let s = 0; s < datos.length; s++) datos[s] = Math.random() * 2 - 1;
+            let fuenteRuido = offline.createBufferSource();
+            fuenteRuido.buffer = ruidoBuf;
+            let filtro = offline.createBiquadFilter();
+            filtro.type = "highpass";
+            filtro.frequency.value = 4500;
+            let g = offline.createGain();
+            g.gain.setValueAtTime(esTiempoFuerte ? 0.05 : 0.025, t);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+            fuenteRuido.connect(filtro); filtro.connect(g); g.connect(bus);
+            fuenteRuido.start(t);
+        }
+
+        return offline.startRendering();
+    }
+
+    function iniciarMusicaSiPosible() {
+        if (musicaIniciada || !musicaActivada) return;
+        let ctx = obtenerAudioCtx();
+        if (!ctx) return;
+        musicaIniciada = true; // se marca ya para no disparar dos renders en paralelo
+        construirBufferMusica(ctx).then(buffer => {
+            gainMusica = ctx.createGain();
+            gainMusica.gain.value = musicaActivada ? VOLUMEN_MUSICA : 0;
+            gainMusica.connect(ctx.destination);
+            fuenteMusica = ctx.createBufferSource();
+            fuenteMusica.buffer = buffer;
+            fuenteMusica.loop = true;
+            fuenteMusica.connect(gainMusica);
+            fuenteMusica.start(0);
+        }).catch(() => { musicaIniciada = false; /* si falla, se puede reintentar */ });
+    }
+    // Primer gesto del usuario en cualquier pantalla (menú incluido) habilita el audio
+    // y arranca la música, respetando la política de autoplay de los navegadores.
+    // Sub-sprint 7.24: antes solo se intentaba desbloquear el audio UNA vez ({once:true}).
+    // Si ese primer intento fallaba por timing del navegador (política de autoplay),
+    // no había ningún reintento y el juego quedaba mudo el resto de la partida. Ahora
+    // se reintenta en cada toque hasta confirmar que el AudioContext realmente está
+    // "running" (no solo creado), y recién ahí se deja de escuchar.
+    // Sub-sprint 7.25: iOS Safari/WebKit exige que el PRIMER sonido se dispare de forma
+    // SÍNCRONA dentro del gesto del usuario (sin await/then de por medio). Nuestra
+    // música se arranca vía OfflineAudioContext (asíncrono) y en iOS eso a veces no
+    // cuenta como parte del gesto original, dejando todo el audio silenciado el resto
+    // de la sesión. El truco estándar (usado por librerías como Howler.js) es reproducir
+    // un buffer silencioso de 1 muestra de forma síncrona apenas hay un toque real —
+    // eso "despierta" el AudioContext de verdad antes de que la música/efectos lo necesiten.
+    function desbloquearAudioIOS(ctx) {
+        try {
+            let buffer = ctx.createBuffer(1, 1, 22050);
+            let fuente = ctx.createBufferSource();
+            fuente.buffer = buffer;
+            fuente.connect(ctx.destination);
+            fuente.start(0);
+        } catch (err) { /* no crítico si falla */ }
+    }
+
+    function obtenerAudioCtx() {
+        if (!audioCtx) {
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            } catch (err) {
+                return null;
+            }
+        }
+        if (audioCtx.state === "suspended") {
+            audioCtx.resume().catch(() => { /* algunos navegadores rechazan el resume, se reintenta en el próximo toque */ });
+        }
+        return audioCtx;
+    }
+
+    function intentarDesbloquearAudio() {
+        let ctx = obtenerAudioCtx();
+        if (ctx) desbloquearAudioIOS(ctx);
+        iniciarMusicaSiPosible();
+        if (ctx && ctx.state === "running") {
+            EVENTOS_DESBLOQUEO_AUDIO.forEach(tipo => document.removeEventListener(tipo, intentarDesbloquearAudio));
+        }
+    }
+    // Sub-sprint 7.26: en iOS Safari, "pointerdown" no siempre cuenta como gesto válido
+    // para desbloquear el AudioContext (soporte histórico incompleto de Pointer Events
+    // en WebKit) — por eso el desbloqueo nunca ocurría, aunque el resto de Safari sí
+    // reproducía audio normal. Se escuchan varios tipos de evento a la vez para
+    // maximizar las chances de que al menos uno cuente como gesto válido.
+    const EVENTOS_DESBLOQUEO_AUDIO = ["pointerdown", "touchstart", "touchend", "mousedown", "click", "keydown"];
+    EVENTOS_DESBLOQUEO_AUDIO.forEach(tipo => document.addEventListener(tipo, intentarDesbloquearAudio));
+
+    // Sub-sprint 7.22: efectos, música y vibración ahora son interruptores
+    // independientes (antes "sonidoActivado" controlaba efectos y música juntos).
+    let efectosActivados = (localStorage.getItem("efectosGuerraActivados") ?? "true") === "true";
+    let musicaActivada = (localStorage.getItem("musicaGuerraActivada") ?? "true") === "true";
+    let vibracionActivada = (localStorage.getItem("vibracionGuerraActivada") ?? "true") === "true";
+
+    function alternarSonido() {
+        efectosActivados = !efectosActivados;
+        localStorage.setItem("efectosGuerraActivados", efectosActivados);
+        document.getElementById("btn-sonido").innerText = efectosActivados ? "🔊" : "🔇";
+        if (efectosActivados) obtenerAudioCtx();
+        actualizarTogglesConfig();
+    }
+
+    function alternarMusicaUI() {
+        musicaActivada = !musicaActivada;
+        localStorage.setItem("musicaGuerraActivada", musicaActivada);
+        if (musicaActivada) {
+            obtenerAudioCtx();
+            iniciarMusicaSiPosible(); // por si este toggle es el primer gesto del usuario
+        }
+        if (gainMusica) gainMusica.gain.value = musicaActivada ? VOLUMEN_MUSICA : 0;
+        actualizarTogglesConfig();
+    }
+
+    function alternarVibracionUI() {
+        vibracionActivada = !vibracionActivada;
+        localStorage.setItem("vibracionGuerraActivada", vibracionActivada);
+        actualizarTogglesConfig();
+    }
+
+    function actualizarTogglesConfig() {
+        let elE = document.getElementById("toggle-efectos");
+        let elM = document.getElementById("toggle-musica");
+        let elV = document.getElementById("toggle-vibracion");
+        if (elE) { elE.innerText = efectosActivados ? "SÍ" : "NO"; elE.classList.toggle("config-toggle-on", efectosActivados); }
+        if (elM) { elM.innerText = musicaActivada ? "SÍ" : "NO"; elM.classList.toggle("config-toggle-on", musicaActivada); }
+        if (elV) { elV.innerText = vibracionActivada ? "SÍ" : "NO"; elV.classList.toggle("config-toggle-on", vibracionActivada); }
+    }
+
+    function duckMusica() {
+        // Sub-sprint 7.12.1: baja la música un instante para que los efectos se
+        // escuchen por encima, y la devuelve a su volumen normal enseguida.
+        if (!gainMusica || !audioCtx) return;
+        let ahora = audioCtx.currentTime;
+        let actual = gainMusica.gain.value;
+        gainMusica.gain.cancelScheduledValues(ahora);
+        gainMusica.gain.setValueAtTime(actual, ahora);
+        gainMusica.gain.linearRampToValueAtTime(VOLUMEN_MUSICA * 0.22, ahora + 0.025);
+        gainMusica.gain.linearRampToValueAtTime(VOLUMEN_MUSICA, ahora + 0.3);
+    }
+
+    function reproducirTono(frecuencia, duracion, tipo = "sine", volumen = 0.12) {
+        if (!efectosActivados) return;
+        let ctx = obtenerAudioCtx();
+        if (!ctx) return;
+        duckMusica();
+        try {
+            let osc = ctx.createOscillator();
+            let gain = ctx.createGain();
+            osc.type = tipo;
+            osc.frequency.value = frecuencia;
+            gain.gain.setValueAtTime(volumen, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duracion);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + duracion);
+        } catch (err) { /* silencioso: no interrumpe el juego si falla el audio */ }
+    }
+
+    function vibrar(ms) {
+        if (!vibracionActivada) return;
+        if (navigator.vibrate) {
+            try { navigator.vibrate(ms); } catch (err) { /* algunos navegadores lo bloquean, se ignora */ }
+        }
+    }
+
+    function sonidoColocarTropa() {
+        reproducirTono(300, 0.08, "square", 0.09);
+        vibrar(10);
+    }
+    function sonidoDañoBase(esJefe) {
+        reproducirTono(esJefe ? 90 : 130, 0.22, "sawtooth", 0.13);
+        vibrar(esJefe ? 45 : 25);
+    }
+    function sonidoMuerteEnemigo(esJefe) {
+        reproducirTono(esJefe ? 220 : 520, esJefe ? 0.3 : 0.1, "triangle", 0.08);
+    }
+    function sonidoHechizo() {
+        reproducirTono(700, 0.3, "sine", 0.12);
+        vibrar(30);
+    }
+
+    function limpiarUnidadesYProyectiles() {
+        for (let u of unidadesAliadas) escena.remove(u.grupo);
+        for (let u of unidadesEnemigas) escena.remove(u.grupo);
+        for (let p of proyectilesReales) escena.remove(p.grupo);
+        unidadesAliadas = [];
+        unidadesEnemigas = [];
+        proyectilesReales = [];
+        limpiarTextosFlotantes(); // Sub-sprint 7.6
+    }
+
+    // --- Fin de nivel / game over reales ---
+    function siguienteNivelReal() {
+        nivelActual++;
+        limpiarUnidadesYProyectiles();
+        actualizarProgresoDesafio("nivelCinco", nivelActual, true); // Sub-sprint 7.13
+        actualizarProgresoDesafio("nivelDiez", nivelActual, true);  // Sub-sprint 7.13
+
+        esNivelJefe = (nivelActual % 5 === 0);
+        jefeGenerado = false;
+        jefeSpawnTimer = 0;
+
+        let premioNivel = dificultadElegida === "facil" ? 40 : (dificultadElegida === "normal" ? 50 : 65);
+        oro += premioNivel;
+        if (oro < 20) oro = 20;
+        actualizarHudOro();
+        actualizarProgresoDesafio("economista", premioNivel); // Sub-sprint 7.13
+
+        // Sub-sprint 7.13: se evalúa ANTES de resetear la vida de la base, para reflejar
+        // cómo terminó el nivel recién completado.
+        if (baseAliada.hp / baseAliada.maxHp > 0.5) actualizarProgresoDesafio("defensor", 1);
+        if (dificultadElegida === "dificil") actualizarProgresoDesafio("dificilVictoria", 1);
+
+        baseAliada.hp = baseAliada.maxHp;
+
+        let factorEscala = dificultadElegida === "facil" ? 40 : (dificultadElegida === "normal" ? 60 : 95);
+        baseEnemiga.maxHp = 100 + (nivelActual - 1) * factorEscala;
+        baseEnemiga.hp = baseEnemiga.maxHp;
+
+        spawnRate = Math.max(40, spawnRate - 10);
+
+        let campoStats = dificultadElegida === "facil" ? "nivelMaxFacil" : (dificultadElegida === "normal" ? "nivelMaxNormal" : "nivelMaxDificil");
+        if (nivelActual > statsGuerra[campoStats]) {
+            statsGuerra[campoStats] = nivelActual;
+            guardarStats();
+        }
+        verificarLogros();
+
+        // --- Sub-sprint 7.5: el récord también se actualiza al subir de nivel (portado del 2D) ---
+        nuevoRecordLogrado = false;
+        if (nivelActual > record) {
+            record = nivelActual;
+            localStorage.setItem("recordGuerraNivel", record);
+            actualizarHudRecord();
+            nuevoRecordLogrado = true;
+        }
+
+        document.getElementById("span-nivel").innerText = nivelActual;
+        let mensajeJefe = esNivelJefe ? "\n👑 ¡Un JEFE se acerca!" : "";
+        let mensajeRecord = nuevoRecordLogrado ? "\n🏆 ¡NUEVO RÉCORD!" : "";
+        mostrarModal(
+            nuevoRecordLogrado ? "🏆 ¡NUEVO RÉCORD! 🏆" : `¡Nivel ${nivelActual - 1} Completado!`,
+            `Premio: 💰${premioNivel} oro.${mensajeRecord}\n¡Preparate para el Nivel ${nivelActual}!${mensajeJefe}`,
+            () => {
+                // Sub-sprint 7.14: "Ayuda al General" — probabilidad al azar de un
+                // mini-puzzle de bloques deslizantes con bono de oro, al iniciar el nivel.
+                if (!esNivelJefe && Math.random() < probabilidadAyudaGeneral) abrirAyudaGeneral();
+            }
+        );
+    }
+
+    function finDelJuegoReal() {
+        juegoActivo = false;
+        if (nivelActual > record) {
+            record = nivelActual;
+            localStorage.setItem("recordGuerraNivel", record);
+            actualizarHudRecord(); // Sub-sprint 7.5
+        }
+        let nucleosGanados = Math.max(1, nivelActual - 1);
+        nucleos += nucleosGanados;
+        localStorage.setItem("nucleosGuerra", nucleos);
+        actualizarNucleosInicio();
+
+        limpiarUnidadesYProyectiles();
+
+        mostrarModal(
+            "¡Tu base ha sido destruida!",
+            `Llegaste hasta el Nivel ${nivelActual} en dificultad ${dificultadElegida.toUpperCase()}.\n🔷 Ganaste ${nucleosGanados} gemas para mejoras permanentes.`,
+            () => {
+                document.getElementById("ui-superior").style.display = "none";
+                document.getElementById("botonera").style.display = "none";
+                document.getElementById("btn-hechizo").style.display = "none";
+                document.getElementById("btn-sonido").style.display = "none";
+                document.getElementById("pantalla-dificultad").style.display = "flex";
+            }
+        );
+    }
+
+    let unidadesAliadas = [];
+    let unidadesEnemigas = [];
+
+    function actualizarDemoMovimiento() {
+        if (!juegoActivo || juegoPausado || modalAbierto) return;
+
+        if (hechizoCooldownActual > 0) hechizoCooldownActual--;
+        actualizarBotonHechizo();
+
+        // --- Oro pasivo (Sub-sprint 7.5, portado del 2D: ~4% por frame) ---
+        if (Math.random() < 0.04) {
+            oro++;
+            actualizarHudOro();
+            actualizarProgresoDesafio("economista", 1); // Sub-sprint 7.13
+        }
+
+        // --- Tick del combo (Sub-sprint 7.5) ---
+        if (comboTimer > 0) {
+            comboTimer--;
+            if (comboTimer === 0) {
+                comboCuenta = 0;
+                actualizarIndicadorCombo();
+            }
+        }
+
+        spawnTimer++;
+        if (spawnTimer > spawnRate) {
+            generarEnemigoReal();
+            spawnTimer = 0;
+        }
+        if (esNivelJefe && !jefeGenerado) {
+            jefeSpawnTimer++;
+            if (jefeSpawnTimer > 90) {
+                generarJefeReal();
+                jefeGenerado = true;
+            }
+        }
+
+        actualizarCombate(unidadesAliadas, unidadesEnemigas, baseEnemiga);
+        actualizarCombate(unidadesEnemigas, unidadesAliadas, baseAliada);
+        actualizarProyectilesReales();
+        actualizarParticulasDemo();
+
+        if (baseEnemiga.hp <= 0) siguienteNivelReal();
+        if (baseAliada.hp <= 0) finDelJuegoReal();
+    }
+
+
+    // --- Renderer ---
+    const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    // FOV horizontal fijo que garantiza que todo el ancho del campo (ANCHO_CAMPO)
+    // quepa en cámara, sin importar qué tan angosta/alargada sea la pantalla.
+    const FOV_HORIZONTAL_OBJETIVO = 38; // grados
+
+    function ajustarTamano() {
+        // El canvas se ajusta al tamaño real que ocupa en pantalla (CSS lo escala visualmente),
+        // pero el buffer de render debe coincidir en resolución para que no se vea borroso.
+        let ancho = lienzo.clientWidth;
+        let alto = lienzo.clientHeight;
+        if (ancho === 0 || alto === 0) return;
+        renderer.setSize(ancho, alto, false);
+
+        let aspecto = ancho / alto;
+        camara.aspect = aspecto;
+
+        // El FOV de Three.js es VERTICAL; lo recalculamos a partir del horizontal
+        // deseado para que, sin importar la proporción de pantalla (4:5, 9:16, etc.),
+        // el ancho visible del campo se mantenga constante (antes se recortaban
+        // los bordes izquierdo/derecho en pantallas muy alargadas).
+        let mitadHorizontalRad = THREE.MathUtils.degToRad(FOV_HORIZONTAL_OBJETIVO / 2);
+        let mitadVerticalRad = Math.atan(Math.tan(mitadHorizontalRad) / aspecto);
+        camara.fov = THREE.MathUtils.radToDeg(mitadVerticalRad) * 2;
+
+        camara.updateProjectionMatrix();
+    }
+
+    window.addEventListener("resize", ajustarTamano);
+
+    // ================= SUB-SPRINT 2.3 — BARRAS DE VIDA (overlay HTML) =================
+    // Proyecta una posición 3D del mundo a coordenadas 2D de pantalla (en píxeles,
+    // relativas al lienzo), para poder colocar encima elementos HTML normales
+    // como las barras de vida, sin tener que dibujarlas dentro de la escena 3D.
+
+    const elBarraAliada = document.getElementById("barra-aliada");
+    const elBarraEnemiga = document.getElementById("barra-enemiga");
+
+    // Posiciones (en el mundo 3D) donde "flota" cada barra de vida, un poco por
+    // encima de la torre de cada fortaleza. Placeholder por ahora: la vida real
+    // de cada base se conectará en el Sprint 4 (integración con la lógica del juego).
+    const posBarraAliada = new THREE.Vector3(0, 2.15, ZONA_ALIADA);
+    const posBarraEnemiga = new THREE.Vector3(0, 2.15, ZONA_ENEMIGA);
+
+    // ================= SUB-SPRINT 7.6 — TEXTOS FLOTANTES 3D =================
+    // Equivalente 3D del crearTexto() del juego 2D: cada texto guarda una posición
+    // en el MUNDO 3D y se reproyecta a pantalla cada frame (así sigue anclado al
+    // punto correcto aunque la cámara se balancee o tiemble). Sube y se desvanece.
+    let textosFlotantes = [];
+    const TEXTO_VIDA_MAX = 45; // frames, ~0.75s
+
+    function crearTextoFlotante(pos3D, texto, color, esCombo) {
+        let el = document.createElement("div");
+        el.className = "texto-flotante" + (esCombo ? " combo" : "");
+        el.style.color = color;
+        el.innerText = texto;
+        document.getElementById("capa-overlay").appendChild(el);
+        textosFlotantes.push({
+            pos: pos3D.clone(),
+            el: el,
+            vida: TEXTO_VIDA_MAX,
+            // pequeño desvío horizontal para que no se apilen textos simultáneos
+            desvioX: (Math.random() * 2 - 1) * 14
+        });
+    }
+
+    // Posición 3D sobre la cabeza de una unidad, para anclar su texto
+    function posSobreUnidad(u) {
+        let p = u.grupo.position.clone();
+        p.y += u.esJefe ? 2.3 : 1.5;
+        return p;
+    }
+
+    function actualizarTextosFlotantes() {
+        let avanzar = !juegoPausado && !modalAbierto; // en pausa se congelan, como en el 2D
+        for (let i = textosFlotantes.length - 1; i >= 0; i--) {
+            let t = textosFlotantes[i];
+            if (avanzar) t.vida--;
+            if (t.vida <= 0) {
+                t.el.remove();
+                textosFlotantes.splice(i, 1);
+                continue;
+            }
+            let edad = TEXTO_VIDA_MAX - t.vida;
+            let p = proyectarAPantalla(t.pos);
+            t.el.style.left = (p.x + t.desvioX) + "px";
+            t.el.style.top = (p.y - edad * 0.8) + "px"; // sube ~0.8px por frame
+            t.el.style.opacity = Math.min(1, t.vida / 18);
+        }
+    }
+
+    function limpiarTextosFlotantes() {
+        for (let t of textosFlotantes) t.el.remove();
+        textosFlotantes = [];
+    }
+
+    // ================= SUB-SPRINT 7.6 — CAMERA SHAKE =================
+    // Equivalente 3D del activarShake() del 2D: mismas magnitudes/duraciones,
+    // convertidas de píxeles de canvas a unidades de mundo (factor 0.022).
+    let shakeMag = 0, shakeTimer = 0, shakeDuracion = 1;
+
+    function activarShake(magnitud, duracion) {
+        shakeMag = Math.max(shakeMag, magnitud);
+        shakeTimer = Math.max(shakeTimer, duracion);
+        shakeDuracion = Math.max(shakeDuracion, duracion);
+    }
+
+    // ================= SUB-SPRINT 7.6 — FLASH DEL HECHIZO =================
+    let flashHechizo = 0; // frames restantes del destello (máx 8, como en el 2D)
+
+    function proyectarAPantalla(posicion3D) {
+        let v = posicion3D.clone().project(camara);
+        let rect = lienzo.getBoundingClientRect();
+        return {
+            x: (v.x * 0.5 + 0.5) * rect.width,
+            y: (-v.y * 0.5 + 0.5) * rect.height
+        };
+    }
+
+    function colorPorPorcentaje(pct) {
+        if (pct > 0.5) return "linear-gradient(180deg, #4ade80, #16a34a)";
+        if (pct > 0.25) return "linear-gradient(180deg, #fde047, #ca8a04)";
+        return "linear-gradient(180deg, #f87171, #b91c1c)";
+    }
+
+    function actualizarBarrasDeVida() {
+        let pAliada = proyectarAPantalla(posBarraAliada);
+        elBarraAliada.style.left = pAliada.x + "px";
+        elBarraAliada.style.top = pAliada.y + "px";
+        let pctAliada = Math.max(0, baseAliada.hp / baseAliada.maxHp);
+        let rellenoAliada = document.getElementById("relleno-aliada");
+        rellenoAliada.style.width = (pctAliada * 100) + "%";
+        rellenoAliada.style.background = colorPorPorcentaje(pctAliada);
+
+        let pEnemiga = proyectarAPantalla(posBarraEnemiga);
+        elBarraEnemiga.style.left = pEnemiga.x + "px";
+        elBarraEnemiga.style.top = pEnemiga.y + "px";
+        let pctEnemiga = Math.max(0, baseEnemiga.hp / baseEnemiga.maxHp);
+        let rellenoEnemiga = document.getElementById("relleno-enemiga");
+        rellenoEnemiga.style.width = (pctEnemiga * 100) + "%";
+        rellenoEnemiga.style.background = colorPorPorcentaje(pctEnemiga);
+    }
+
+    // --- Loop de render ---
+    let tiempoTranscurrido = 0;
+    function animar() {
+        requestAnimationFrame(animar);
+        tiempoTranscurrido += 0.016;
+
+        // (Sub-sprint 7.5: el oro pasivo se movió a actualizarDemoMovimiento,
+        // donde respeta pausa y modales igual que en el juego 2D.)
+
+        actualizarCamara(tiempoTranscurrido);
+        actualizarAmbiente3D(tiempoTranscurrido);
+        actualizarDemoMovimiento();
+        actualizarBarrasDeVida();
+        actualizarTextosFlotantes(); // Sub-sprint 7.6
+
+        // --- Sub-sprint 7.6: destello del hechizo (mismo 0.35 de alfa máx del 2D) ---
+        if (flashHechizo > 0 && !juegoPausado && !modalAbierto) flashHechizo--;
+        document.getElementById("flash-hechizo").style.opacity = flashHechizo > 0 ? (flashHechizo / 8 * 0.35) : 0;
+
+        renderer.render(escena, camara);
+    }
+
+    // ================= SUB-SPRINT 7.3 — registro de eventos de arrastre =================
+    // (las funciones ya están definidas más arriba; aquí solo se conectan al
+    // lienzo, que recién en este punto del script ya existe)
+
+    lienzo.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        usandoTactil = true;
+        if (!juegoActivo || juegoPausado || modalAbierto) return;
+        estaArrastrando = true;
+        xArrastreActual = obtenerXDesdeEvento(e.touches[0].clientX);
+        crearPreview(xArrastreActual);
+    }, { passive: false });
+
+    lienzo.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        if (!estaArrastrando) return;
+        xArrastreActual = obtenerXDesdeEvento(e.touches[0].clientX);
+        moverPreview(xArrastreActual);
+    }, { passive: false });
+
+    lienzo.addEventListener("touchend", () => {
+        if (!estaArrastrando) return;
+        estaArrastrando = false;
+        quitarPreview();
+        desplegarTropaEnX(tropaSeleccionada, xArrastreActual);
+    });
+
+    lienzo.addEventListener("touchcancel", () => {
+        estaArrastrando = false;
+        quitarPreview();
+    });
+
+    lienzo.addEventListener("mousedown", (e) => {
+        if (usandoTactil) return; // evita duplicar el despliegue en dispositivos táctiles
+        if (!juegoActivo || juegoPausado || modalAbierto) return;
+        estaArrastrando = true;
+        xArrastreActual = obtenerXDesdeEvento(e.clientX);
+        crearPreview(xArrastreActual);
+    });
+
+    lienzo.addEventListener("mousemove", (e) => {
+        if (usandoTactil || !estaArrastrando) return;
+        xArrastreActual = obtenerXDesdeEvento(e.clientX);
+        moverPreview(xArrastreActual);
+    });
+
+    lienzo.addEventListener("mouseup", () => {
+        if (usandoTactil || !estaArrastrando) return;
+        estaArrastrando = false;
+        quitarPreview();
+        desplegarTropaEnX(tropaSeleccionada, xArrastreActual);
+    });
+
+    ajustarTamano();
+    actualizarNucleosInicio();
+    verificarRachaDiaria();
+    inicializarDesafiosDiarios(); // Sub-sprint 7.13
+    actualizarHudRecord(); // Sub-sprint 7.5
+    document.getElementById("btn-sonido").innerText = efectosActivados ? "🔊" : "🔇";
+    animar();
+</script>
+</body>
+</html>
